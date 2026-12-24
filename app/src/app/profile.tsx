@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api';
 import { Avatar, Button, Field, Icon, Sheet, T } from '@/components/base';
+import { APP_NAME } from '@/domain/brand';
 import { sendDemoNotification } from '@/notifications';
 import { useStore } from '@/state/hooks';
 import { store } from '@/state/store';
@@ -44,7 +45,7 @@ export default function Profile() {
   const invite = () =>
     run('invite', async () => {
       const { url } = await store.client.createInvite();
-      await Share.share({ message: `Entra in ${me.organization!.name} su D-List: ${url}` });
+      await Share.share({ message: `Entra in ${me.organization!.name} su ${APP_NAME}: ${url}` });
     });
 
   return (

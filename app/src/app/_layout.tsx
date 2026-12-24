@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { APP_NAME } from '@/domain/brand';
 import { config } from '@/domain/config';
 import { registerDevice, setBadge } from '@/notifications';
 import { useStore } from '@/state/hooks';
@@ -52,7 +53,7 @@ export default function Layout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
-        <Stack.Screen name="index" options={{ title: 'D-List' }} />
+        <Stack.Screen name="index" options={{ title: APP_NAME }} />
         <Stack.Screen name="profile" options={{ presentation: 'modal', title: 'Profilo' }} />
       </Stack>
     </GestureHandlerRootView>

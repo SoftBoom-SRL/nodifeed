@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@/api';
 import { demoSession } from '@/api/demo';
 import { auth } from '@/api/http';
+import { APP_NAME } from '@/domain/brand';
 import { DEFAULT_SERVER, parseInvite, parseServer } from '@/domain/server';
 import { useStore } from '@/state/hooks';
 import { store } from '@/state/store';
@@ -155,13 +156,13 @@ function SignIn() {
       {editServer && !invite?.server && (
         <Field
           label="Server"
-          hint="L’indirizzo del server D-List della tua azienda."
+          hint="L’indirizzo del server della tua azienda."
           value={server}
           onChangeText={setServer}
           keyboardType="url"
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="dlist.azienda.it"
+          placeholder="nodifeed.azienda.it"
         />
       )}
       <Button title="Continua" busy={busy} onPress={() => void send()} />
@@ -194,7 +195,7 @@ function Consent() {
   const { busy, error, run } = useStep();
   return (
     <Page title="Cosa leggono gli assistenti AI" error={error}>
-      <T>D-List collega le persone a Claude e ChatGPT. Per farlo, gli assistenti collegati dai tuoi colleghi possono leggere:</T>
+      <T>{APP_NAME} collega le persone a Claude e ChatGPT. Per farlo, gli assistenti collegati dai tuoi colleghi possono leggere:</T>
       <T>•  la tua scheda personale, cioè nome e di cosa ti occupi;</T>
       <T>•  le tue risposte alle loro richieste e i motivi che scrivi.</T>
       <T>Gli assistenti sono servizi di altre aziende, come Anthropic e OpenAI. Non decidono mai al posto tuo.</T>

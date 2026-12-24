@@ -1,16 +1,17 @@
 import type { ExpoConfig } from 'expo/config';
 
+import brand from './brand.json';
+
 /**
- * Nome e identificativo stanno solo qui. L'identificativo non si può più cambiare dopo la prima
- * pubblicazione sugli store.
+ * L'identificativo non si può più cambiare dopo la prima pubblicazione sugli store: va confermato
+ * quando marchio e domini del nome sono verificati.
  */
-const NAME = 'D-List';
-const APP_ID = 'it.softboom.dlist';
+const APP_ID = 'it.softboom.nodifeed';
 
 const projectId = process.env.EAS_PROJECT_ID;
 
 const config: ExpoConfig = {
-  name: NAME,
+  name: brand.name,
   slug: 'd-list',
   version: '0.1.0',
   scheme: 'dlist',

@@ -1,4 +1,4 @@
-# App di D-List
+# App di Nodifeed
 
 L'app per iPhone e Android. È fatta con [Expo](https://docs.expo.dev) e parla con il server secondo il contratto in `docs/api.md`.
 
@@ -25,7 +25,7 @@ Dall'ingresso si può scegliere **Prova con dati di esempio**: funziona senza se
 - `src/api/`: le chiamate al server (`http.ts`) e la versione con dati di esempio (`demo.ts`).
 - `src/state/store.ts`: lo stato dell'app.
 - `modules/answer-time/`: su iPhone tiene sveglia l'app il tempo di mandare la risposta.
-- `app.config.ts`: nome e identificativo dell'app.
+- `brand.json`: il nome dell'app. L'identificativo sta in `app.config.ts`.
 
 ## Variabili
 

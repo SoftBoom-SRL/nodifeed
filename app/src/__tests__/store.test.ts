@@ -45,6 +45,8 @@ beforeEach(async () => {
   await store.acceptConsent();
 });
 
+afterEach(() => store.say(null));
+
 test('senza consenso non legge le decisioni', async () => {
   const s = new Store();
   mockApi.todo.mockClear();

@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 
+import { APP_NAME } from '@/domain/brand';
 import { NO, YES } from '@/domain/types';
 import { store } from '@/state/store';
 
@@ -61,7 +62,7 @@ async function confirm({ pending, decision, error }: Sent) {
     const offline = error.code === 'offline';
     await show({
       title: offline ? 'Risposta non ancora inviata' : 'Risposta non inviata',
-      body: offline ? 'Manca la connessione. Apri D-List per riprovare.' : error.message,
+      body: offline ? `Manca la connessione. Apri ${APP_NAME} per riprovare.` : error.message,
       data,
     });
   } else if (pending.type === 'undo_answer') {
