@@ -16,8 +16,8 @@ jest.mock('@/api', () => ({ ...jest.requireActual('@/api/types'), apiFor: () => 
 const fausto = { id: 'f', name: 'Fausto' };
 const matteo = { id: 'm', name: 'Matteo' };
 const me = {
-  id: 'f', email: 'f@example.com', name: 'Fausto', bio: '', timezone: 'Europe/Rome',
-  reminders: true, reminder_hour: 10, organization: { id: 'o', name: 'Prova', is_owner: false },
+  id: 'f', name: 'Fausto', bio: '', timezone: 'Europe/Rome',
+  reminders: true, reminder_hour: 10, has_permanent_link: false, organization: { id: 'o', name: 'Prova', is_owner: false },
 };
 const waiting = (id: string, created = '1'): Decision => ({
   id, question: id, context: '', kind: 'yes_no', source: 'Claude',

@@ -225,7 +225,7 @@ export function DecisionCard({
 
 function Stamp({ text, bg, color, style }: { text: string; bg: string; color: string; style: React.ComponentProps<typeof Animated.View>['style'] }) {
   return (
-    <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[s.stamp, { backgroundColor: bg }, style]}>
+    <Animated.View pointerEvents="none" aria-hidden style={[s.stamp, { backgroundColor: bg }, style]}>
       <T allowFontScaling={false} color={color} style={s.stampText}>{text}</T>
     </Animated.View>
   );

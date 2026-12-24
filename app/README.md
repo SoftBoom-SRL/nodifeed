@@ -31,7 +31,7 @@ Dall'ingresso si può scegliere **Prova con dati di esempio**: funziona senza se
 
 | Variabile | A cosa serve |
 | --- | --- |
-| `EXPO_PUBLIC_SERVER_URL` | Il server proposto all'ingresso. Se manca, l'app chiede l'indirizzo |
+| `EXPO_PUBLIC_SERVER_URL` | Il server ufficiale, usato quando il link non ne indica un altro. Se manca, è quello di Nodifeed |
 | `EAS_PROJECT_ID` | Il progetto Expo. Senza, le notifiche push non arrivano |
 | `GOOGLE_SERVICES_JSON` | Percorso del file di Firebase, per le notifiche su Android |
 

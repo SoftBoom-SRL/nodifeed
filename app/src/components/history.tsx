@@ -79,7 +79,7 @@ function Row({ d, me, onEdit, first, last }: { d: Item; me: string; onEdit: (d: 
         )}
       </View>
       {mark && (
-        <View accessible={false} importantForAccessibility="no-hide-descendants" style={[s.mark, { backgroundColor: t[mark] }]}>
+        <View aria-hidden style={[s.mark, { backgroundColor: t[mark] }]}>
           <Icon name={mark} size={18} width={3} color={t.onAnswer} />
         </View>
       )}

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ApiError, apiFor, type Api, type Session } from '@/api';
-import type { InviteLink } from '@/domain/server';
+import type { EntryLink } from '@/domain/server';
 import type { Decision, Me, Person } from '@/domain/types';
 
 import { loadSession, saveSession } from './session';
@@ -27,10 +27,11 @@ export type State = {
   /** La decisione da passare, se si è toccato Passa nella notifica. */
   passId: string | null;
   notice: string | null;
-  invite: InviteLink | null;
+  /** Il link di invito o di rientro aperto e non ancora usato. */
+  link: EntryLink | null;
 };
 
-const empty: Omit<State, 'status' | 'invite'> = {
+const empty: Omit<State, 'status' | 'link'> = {
   session: null,
   me: null,
   consent: false,
@@ -49,7 +50,7 @@ const consentKey = (session: Session, me: Me) => `consent.v1.${session.server}.$
 const item = (d: Decision): Item => ({ ...d, undoAt: d.undo ? Date.now() + d.undo.remaining_ms : 0 });
 
 export class Store {
-  private state: State = { status: 'loading', invite: null, ...empty };
+  private state: State = { status: 'loading', link: null, ...empty };
   private listeners = new Set<() => void>();
   private api: Api | null = null;
   /** Cresce a ogni azione: scarta le letture partite prima, che riporterebbero dati vecchi. */
@@ -160,7 +161,7 @@ export class Store {
       const me = await api.me();
       if (stale()) return;
       await this.setMe(me);
-      if (!me.name || !me.organization || !this.state.consent) return;
+      if (!me.organization || !this.state.consent) return;
       const [people, todo, page] = await Promise.all([api.people(), api.todo(), api.history()]);
       if (stale()) return;
       // Le pagine più vecchie già aperte restano, senza doppioni

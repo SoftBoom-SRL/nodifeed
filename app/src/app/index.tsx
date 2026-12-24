@@ -15,7 +15,7 @@ import { lastUndo, ordered, store } from '@/state/store';
 import { useTheme } from '@/ui/theme';
 
 export default function Index() {
-  const inside = useStore((s) => s.status === 'in' && !!s.me?.name && !!s.me.organization && s.consent);
+  const inside = useStore((s) => s.status === 'in' && !!s.me?.organization && s.consent);
   return inside ? <Home /> : <Entry />;
 }
 
