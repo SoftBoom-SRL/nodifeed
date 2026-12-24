@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { config, type CardAction } from '@/domain/config';
+import { swipeAction } from '@/domain/swipe';
 import { NO, YES } from '@/domain/types';
 import type { Item } from '@/state/store';
 import { fromLine, sender } from '@/ui/strings';
@@ -91,14 +92,7 @@ export function DecisionCard({
       y.set(vertical ? e.translationY : e.translationY * 0.25);
     })
     .onEnd((e) => {
-      const ax = Math.abs(e.translationX);
-      const vertical = e.translationY < 0 && -e.translationY > ax;
-      const far = (dist: number, speed: number) =>
-        dist > config.swipeDistance || (dist > 40 && speed > config.swipeVelocity);
-      let action: CardAction = null;
-      if (vertical) action = far(-e.translationY, -e.velocityY) ? up : null;
-      else if (far(ax, e.velocityX * Math.sign(e.translationX))) action = e.translationX > 0 ? right : left;
-      scheduleOnRN(run, action);
+      scheduleOnRN(run, swipeAction(e, right, left, up));
     });
   const pan = scrolls ? swipe.activeOffsetX([-12, 12]).failOffsetY([-12, 12]) : swipe.minDistance(8);
 
