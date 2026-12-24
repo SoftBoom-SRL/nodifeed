@@ -42,7 +42,7 @@ Il nome mostrato alle persone sta in `src/brand.ts`.
 
 `.railway/railway.ts` descrive il server e il database.
 
-1. `railway login`, poi `railway link` o `railway config init`.
+1. `npm install --no-save railway` nella cartella principale del repo, `railway login`, poi `railway link`. Il progetto è `nodifeed`.
 2. `railway config plan` per vedere cosa cambia, `railway config apply` per applicarlo.
 3. Nel pannello: assegnare il dominio al servizio `server` (porta 3000) e scrivere `PUBLIC_URL`, `MAIL_FROM` e `RESEND_API_KEY`.
 
