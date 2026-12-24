@@ -1,0 +1,47 @@
+import type { Decision, Me, Person } from '@/domain/types';
+
+export type Session = {
+  server: string;
+  token: string;
+  /** Di chi è l’accesso: l’id della persona. */
+  account: string;
+};
+
+export type HistoryPage = { decisions: Decision[]; next_cursor: string | null };
+export type MePatch = Partial<Pick<Me, 'name' | 'bio' | 'timezone' | 'reminders' | 'reminder_hour'>>;
+export type Invite = { id: string; url: string; expires_at: string };
+
+/** Le chiamate che servono dopo l'ingresso. Le realizzano http.ts e demo.ts. */
+export interface Api {
+  me(): Promise<Me>;
+  updateMe(patch: MePatch): Promise<Me>;
+  deleteMe(): Promise<void>;
+  logout(): Promise<void>;
+
+  createOrganization(name: string): Promise<Me>;
+  acceptInvite(token: string): Promise<Me>;
+  leaveOrganization(): Promise<void>;
+  createInvite(): Promise<Invite>;
+  people(): Promise<Person[]>;
+
+  todo(): Promise<Decision[]>;
+  history(cursor?: string): Promise<HistoryPage>;
+  /** Risponde, modifica entro il minuto, o decide al posto di chi non ha risposto. */
+  answer(id: string, option: number, reason?: string): Promise<Decision>;
+  pass(id: string, to: string): Promise<Decision>;
+  withdraw(id: string, reason?: string): Promise<Decision>;
+  undo(d: Pick<Decision, 'id'>, what: 'answer' | 'pass' | 'withdrawal'): Promise<Decision>;
+
+  registerDevice(token: string, platform: 'ios' | 'android'): Promise<void>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    /** I codici del contratto, più "offline" quando il server non risponde. */
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}

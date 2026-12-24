@@ -1,0 +1,40 @@
+# App di Nodifeed
+
+L'app per iPhone e Android. È fatta con [Expo](https://docs.expo.dev) e parla con il server secondo il contratto in `docs/api.md`.
+
+## Provarla
+
+```sh
+npm install
+npx expo start
+```
+
+Dall'ingresso si può scegliere **Prova con dati di esempio**: funziona senza server. Dal profilo si può anche far partire una notifica di prova.
+
+| Comando | Cosa fa |
+| --- | --- |
+| `npm test` | I test |
+| `npm run typecheck` | Controlla i tipi |
+| `npm run lint` | Controlla lo stile |
+| `npx expo run:android` / `run:ios` | Compila l'app completa, con le notifiche push |
+
+## Dove sono le cose
+
+- `src/domain/config.ts`: gesti, risposta dalla notifica e altre scelte di prodotto da cambiare in un punto solo.
+- `src/notifications/`: permessi, pulsanti della notifica e coda delle risposte. Una risposta data dalla notifica si salva sul telefono prima di partire, quindi non si perde se manca la rete.
+- `src/api/`: le chiamate al server (`http.ts`) e la versione con dati di esempio (`demo.ts`).
+- `src/state/store.ts`: lo stato dell'app.
+- `modules/answer-time/`: su iPhone tiene sveglia l'app il tempo di mandare la risposta.
+- `brand.json`: il nome dell'app. L'identificativo sta in `app.config.ts`.
+
+## Variabili
+
+| Variabile | A cosa serve |
+| --- | --- |
+| `EXPO_PUBLIC_SERVER_URL` | Il server proposto all'ingresso. Se manca, l'app chiede l'indirizzo |
+| `EAS_PROJECT_ID` | Il progetto Expo. Senza, le notifiche push non arrivano |
+| `GOOGLE_SERVICES_JSON` | Percorso del file di Firebase, per le notifiche su Android |
+
+## Licenza
+
+[Mozilla Public License 2.0](LICENSE)
