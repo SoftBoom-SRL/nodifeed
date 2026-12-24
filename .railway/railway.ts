@@ -5,7 +5,7 @@ export default defineRailway(() => {
   const db = postgres('postgres')
 
   const server = service('server', {
-    source: github('SoftBoom-SRL/d-list', { branch: 'main', rootDirectory: 'server' }),
+    source: github('SoftBoom-SRL/nodifeed', { branch: 'main', rootDirectory: 'server' }),
     build: { builder: 'DOCKERFILE', watchPatterns: ['server/**'] },
     healthcheck: '/health',
     healthcheckTimeout: 60,

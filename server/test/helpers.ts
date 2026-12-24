@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import type { Ctx } from '../src/ctx.js'
@@ -20,6 +21,9 @@ export async function setup(env: Record<string, string> = {}) {
 
   // Giovedì 24 dicembre 2026, le 13 in Italia
   const clock = { t: new Date('2026-12-24T12:00:00.000Z').getTime() }
+  // Anche Date segue l'orologio dei test: la libreria MCP confronta le scadenze con l'ora di sistema
+  const setTime = (t: number) => { clock.t = t; vi.setSystemTime(t) }
+  vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
   const sent: PushMessage[] = []
   const fake: Push & { reply?: (m: PushMessage[]) => Ticket[]; receiptsBy: Record<string, Receipt> } = {
     receiptsBy: {},
@@ -63,7 +67,7 @@ export async function setup(env: Record<string, string> = {}) {
     if (r.status !== 201) throw new Error(JSON.stringify(r.body))
     const p = client(r.body.token, r.body.me.id)
     await p.ok('PUT', '/devices', { token: `ExponentPushToken[${name}]`, platform: 'ios' })
-    clock.t += 1 // chi entra dopo ha una data diversa
+    setTime(clock.t + 1) // chi entra dopo ha una data diversa
     return p
   }
   const team = async () => {
@@ -74,11 +78,12 @@ export async function setup(env: Record<string, string> = {}) {
   }
   return {
     ctx, app, call, sent, fake, client, person, team,
-    pass: (ms: number) => { clock.t += ms },
-    setClock: (iso: string) => { clock.t = new Date(iso).getTime() },
+    pass: (ms: number) => setTime(clock.t + ms),
+    setClock: (iso: string) => setTime(new Date(iso).getTime()),
     /** Manda le notifiche pronte e restituisce solo quelle nuove. */
     flush: async () => { const n = sent.length; while (await sendDue(ctx, fake)); return sent.slice(n) },
     close: async () => {
+      vi.useRealTimers()
       await app.close()
       await db.end()
       await admin.query(`drop database ${name} with (force)`)
