@@ -2,6 +2,12 @@
 
 App mobile che porta ogni decisione alla persona che deve prenderla. Le richieste partono da Claude o GPT tramite un MCP e arrivano sul telefono con una notifica.
 
+## Cartelle
+
+- [`server/`](server/README.md): API, MCP e notifiche
+- `app/`: app mobile per iPhone e Android
+- [`docs/api.md`](docs/api.md): contratto tra server e app
+
 ## Licenze
 
 Copyright (C) 2026 Softboom

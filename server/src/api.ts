@@ -1,0 +1,137 @@
+import { Hono, type Context } from 'hono'
+import * as z from 'zod'
+import { authenticate, sendCode, signIn, signOut, type User } from './auth.js'
+import type { Ctx } from './ctx.js'
+import * as decisions from './decisions.js'
+import { AppError } from './errors.js'
+import type { Limiter } from './limit.js'
+import * as people from './people.js'
+import { HOUR } from './util.js'
+
+type Env = { Variables: { user: User; sessionId: string } }
+
+const Reason = z.string().trim().max(200, 'Il motivo può avere al massimo 200 caratteri.').default('')
+const Name = z.string().trim().min(1, 'Scrivi un nome.').max(60, 'Il nome può avere al massimo 60 caratteri.')
+
+const Body = {
+  code: z.object({ email: z.string().trim().pipe(z.email('Controlla l’indirizzo email.').max(254)) }),
+  verify: z.object({ login_id: z.string(), code: z.string() }),
+  me: z.object({
+    name: Name,
+    bio: z.string().trim().max(1000, 'La scheda può avere al massimo 1000 caratteri.'),
+    timezone: z.string().max(64),
+    reminders: z.boolean(),
+    reminder_hour: z.number().int().min(9).max(17),
+  }).partial(),
+  organization: z.object({ name: Name }),
+  answer: z.object({ option: z.number().int().min(0), reason: Reason }),
+  pass: z.object({ to: z.uuid() }),
+  withdrawal: z.object({ reason: Reason }),
+  device: z.object({ token: z.string().regex(/^Expo(nent)?PushToken\[[^\]]{1,200}\]$/), platform: z.enum(['ios', 'android']) }),
+}
+
+async function read<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+  const raw = await c.req.text()
+  let json: unknown
+  try { json = raw ? JSON.parse(raw) : {} } catch { throw new AppError('invalid') }
+  const r = schema.safeParse(json)
+  if (r.success) return r.data
+  // I messaggi scritti da noi sono in italiano; quelli di zod no, quindi non si mostrano
+  const own = r.error.issues.find(i => /[.]$/.test(i.message))
+  throw new AppError('invalid', own?.message)
+}
+
+export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) {
+  const open = new Hono()
+    .post('/auth/code', async c => {
+      limit(`code:${ip(c)}`, 60, HOUR)
+      const { email } = await read(c, Body.code)
+      return c.json(await sendCode(ctx, email, 'Serve per entrare in D-List.'))
+    })
+    .post('/auth/verify', async c => {
+      limit(`verify:${ip(c)}`, 60, HOUR)
+      const b = await read(c, Body.verify)
+      const { token, user } = await signIn(ctx, b.login_id, b.code)
+      return c.json({ token, me: await people.me(ctx, user) })
+    })
+    .get('/invites/:token', async c => {
+      limit(`invite:${ip(c)}`, 300, HOUR)
+      return c.json(await people.readInvite(ctx, c.req.param('token')))
+    })
+
+  const app = new Hono<Env>()
+  app.route('/', open)
+  app.use(async (c, next) => {
+    const { user, sessionId } = await authenticate(ctx, c.req.header('authorization'))
+    c.set('user', user)
+    c.set('sessionId', sessionId)
+    await next()
+  })
+  const actor = (c: Context<Env>) => people.requireActor(c.get('user'))
+  /** Il profilo riletto dal database, dopo una modifica. */
+  const freshMe = async (c: Context<Env>) =>
+    people.me(ctx, (await authenticate(ctx, c.req.header('authorization'))).user)
+
+  app.post('/auth/logout', async c => { await signOut(ctx, c.get('sessionId')); return c.body(null, 204) })
+
+  app.get('/me', async c => c.json(await people.me(ctx, c.get('user'))))
+  app.patch('/me', async c => {
+    await people.updateMe(ctx, c.get('user').id, await read(c, Body.me))
+    return c.json(await freshMe(c))
+  })
+  app.delete('/me', async c => { await people.deleteAccount(ctx, c.get('user')); return c.body(null, 204) })
+
+  app.post('/organization', async c => {
+    await people.createOrganization(ctx, c.get('user').id, (await read(c, Body.organization)).name)
+    return c.json(await freshMe(c), 201)
+  })
+  app.delete('/organization/membership', async c => { await people.leaveOrganization(ctx, actor(c)); return c.body(null, 204) })
+  app.get('/people', async c => c.json({ people: await people.listPeople(ctx, actor(c)) }))
+  app.delete('/people/:id', async c => { await people.removeMember(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
+
+  app.post('/invites', async c => c.json(await people.createInvite(ctx, actor(c)), 201))
+  app.delete('/invites/:id', async c => { await people.revokeInvite(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
+  app.post('/invites/:token/accept', async c => {
+    await people.acceptInvite(ctx, c.get('user').id, c.req.param('token'))
+    return c.json(await freshMe(c))
+  })
+
+  app.get('/decisions/todo', async c => c.json({ decisions: await decisions.listTodo(ctx, actor(c)) }))
+  app.get('/decisions/history', async c => {
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), cursor: z.string().optional() }).safeParse(c.req.query())
+    if (!q.success) throw new AppError('invalid')
+    return c.json(await decisions.listHistory(ctx, actor(c), q.data.limit, q.data.cursor))
+  })
+  app.get('/decisions/:id', async c => c.json(await decisions.getDecision(ctx, actor(c), c.req.param('id'))))
+  app.put('/decisions/:id/answer', async c => {
+    const b = await read(c, Body.answer)
+    return c.json(await decisions.answer(ctx, actor(c), c.req.param('id'), b.option, b.reason))
+  })
+  app.delete('/decisions/:id/answer', async c => c.json(await decisions.undoAnswer(ctx, actor(c), c.req.param('id'))))
+  app.post('/decisions/:id/pass', async c => {
+    const b = await read(c, Body.pass)
+    return c.json(await decisions.pass(ctx, actor(c), c.req.param('id'), b.to))
+  })
+  app.delete('/decisions/:id/pass', async c => c.json(await decisions.undoPass(ctx, actor(c), c.req.param('id'))))
+  app.put('/decisions/:id/withdrawal', async c => {
+    const b = await read(c, Body.withdrawal)
+    return c.json(await decisions.withdraw(ctx, actor(c), c.req.param('id'), b.reason))
+  })
+  app.delete('/decisions/:id/withdrawal', async c => c.json(await decisions.undoWithdrawal(ctx, actor(c), c.req.param('id'))))
+
+  app.put('/devices', async c => {
+    const b = await read(c, Body.device)
+    // Lo stesso telefono può cambiare persona: il token passa alla sessione che lo registra per ultima
+    await ctx.db.query('delete from devices where token = $1 and session_id <> $2', [b.token, c.get('sessionId')])
+    await ctx.db.query(
+      `insert into devices (session_id, token, platform) values ($1, $2, $3)
+       on conflict (session_id) do update set token = excluded.token, platform = excluded.platform`,
+      [c.get('sessionId'), b.token, b.platform])
+    return c.body(null, 204)
+  })
+  app.delete('/devices', async c => {
+    await ctx.db.query('delete from devices where session_id = $1', [c.get('sessionId')])
+    return c.body(null, 204)
+  })
+  return app
+}

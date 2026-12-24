@@ -79,7 +79,7 @@ Ogni persona sta in una sola organizzazione. Serve `name` prima di crearla o ent
 - `GET /invites/{token}` (pubblico) → `{ "organization": "Softboom", "invited_by": "Matteo" }`
 - `POST /invites/{token}/accept` → `200 Me`
 
-La pagina `https://<server>/i/<token>` apre l'app con `dlist://invite/<token>`.
+La pagina `https://<server>/i/<token>` apre l'app con `dlist://invite/<token>?server=<indirizzo del server, codificato>`. `server` serve a chi installa un server proprio.
 
 ```ts
 type Person = { id: string; name: string; bio: string; email: string; is_me: boolean }
@@ -174,6 +174,7 @@ Le manda il servizio push di Expo. Ogni notifica ha in `data`: `{ "type": Tipo, 
 | `reminder` | chi ha richieste in sospeso | una volta al giorno, dal lunedì al venerdì, all'ora scelta | D-List | Ci sono ancora 5 scelte che aspettano te |
 
 - `categoryId`: `yes_no` o `choice` per `request`, `passed` e `returned`. Manca nelle altre. L'app registra la categoria `yes_no` con i pulsanti No, Passa, Sì.
+- Chi gestisce il server può nascondere il contenuto con `PUSH_SHOW_CONTENT=no`. Allora domanda, scelta e motivo non compaiono, e `categoryId` manca sempre: per rispondere bisogna aprire l'app.
 - `channelId` (Android): `decisions`, oppure `reminders` per il promemoria. L'app crea i due canali.
 - `badge` (iOS): quante decisioni aspettano la persona.
 - Una notifica può arrivare tardi. Prima di agire vale sempre lo stato del server.
