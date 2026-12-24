@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-${{ github.ref }}
+  # L'APK ha un gruppo suo: unire altre modifiche non deve fermarlo
+  group: app-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
