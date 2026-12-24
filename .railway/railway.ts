@@ -21,5 +21,5 @@ export default defineRailway(() => {
     },
   })
 
-  return project('d-list', { resources: [db, server] })
+  return project('nodifeed', { resources: [db, server] })
 })
