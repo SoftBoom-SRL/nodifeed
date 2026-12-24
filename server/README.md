@@ -1,4 +1,4 @@
-# Server e MCP di Nodifeed (D-List)
+# Server e MCP di Nodifeed
 
 Un solo programma: le API per l'app (`/v1`), l'MCP per Claude e ChatGPT (`/mcp`), l'accesso OAuth, le notifiche e i promemoria. I dati stanno in PostgreSQL. Il contratto è in [docs/api.md](../docs/api.md).
 

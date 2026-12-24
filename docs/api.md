@@ -1,4 +1,4 @@
-# API di Nodifeed (D-List), versione 1
+# API di Nodifeed, versione 1
 
 Contratto tra il server e l'app mobile. L'MCP usa le stesse regole ma ha i suoi strumenti, descritti in fondo.
 

@@ -1,4 +1,4 @@
-# Server D-List con il suo database, per chi lo installa da sé o lo prova in locale.
+# Server Nodifeed con il suo database, per chi lo installa da sé o lo prova in locale.
 services:
   db:
     image: postgres:17
