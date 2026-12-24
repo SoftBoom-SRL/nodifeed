@@ -1,0 +1,20 @@
+# Cosa non mandare a Expo per la build. Senza git, su Windows eas-cli non
+# applica app/.gitignore, quindi le regole che servono stanno qui.
+.git
+node_modules
+.expo
+/app/ios
+/app/android
+/app/dist
+/app/web-build
+/server
+/docs
+/.github
+.env*
+*.p8
+*.p12
+*.key
+*.pem
+*.jks
+*.mobileprovision
+credentials.json
