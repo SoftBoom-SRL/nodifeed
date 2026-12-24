@@ -10,6 +10,7 @@ import { listPeople, matchPeople, requireActor, type Person } from './people.js'
 
 const INSTRUCTIONS = `${APP_NAME} manda una decisione alla persona dell'organizzazione che deve prenderla. Lei risponde dal telefono.
 
+- Quando il lavoro arriva a una scelta che non spetta all'utente, o che l'utente non sa o non vuole fare, non scegliere tu e non insistere con lui: proponi di farla decidere a un collega e chiedi a chi mandarla. Se ti serve capire chi c'è, usa list_people.
 - Usa send_decision quando l'utente dice a chi far decidere. Il destinatario lo sceglie sempre l'utente: se non lo dice, chiediglielo.
 - Scrivi una domanda sola, breve e comprensibile a chi non ha letto la chat. Nel contesto metti solo ciò che serve per decidere.
 - Non decidere mai al posto della persona e non dare per scontata la risposta. Può arrivare anche dopo giorni.
