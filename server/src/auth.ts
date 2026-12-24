@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js'
 import { randomInt, timingSafeEqual } from 'node:crypto'
 import type { Ctx } from './ctx.js'
 import { AppError } from './errors.js'
@@ -41,8 +42,8 @@ export async function sendCode(ctx: Ctx, rawEmail: string, why: string) {
   )
   await ctx.mail({
     to: email,
-    subject: `${code} è il tuo codice D-List`,
-    text: `Il tuo codice è ${code}\n\n${why}\nVale 10 minuti. Non darlo a nessuno: D-List non te lo chiederà mai.\n\nSe non l’hai chiesto tu, ignora questa email.`,
+    subject: `${code} è il tuo codice ${APP_NAME}`,
+    text: `Il tuo codice è ${code}\n\n${why}\nVale 10 minuti. Non darlo a nessuno: ${APP_NAME} non te lo chiederà mai.\n\nSe non l’hai chiesto tu, ignora questa email.`,
   })
   return { login_id: r.rows[0]!.id, expires_in: CODE_TTL / 1000 }
 }

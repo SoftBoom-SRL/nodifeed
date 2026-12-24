@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.js'
 import { loadConfig } from './config.js'
@@ -15,7 +16,7 @@ const worker = startWorker(ctx, createPush(config))
 ctx.wake = worker.wake
 
 const app = createApp(ctx)
-const server = serve({ fetch: app.fetch, port: config.PORT }, i => console.log(`D-List in ascolto sulla porta ${i.port}`))
+const server = serve({ fetch: app.fetch, port: config.PORT }, i => console.log(`${APP_NAME} in ascolto sulla porta ${i.port}`))
 
 let stopping = false
 const stop = async () => {

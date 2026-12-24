@@ -1,4 +1,4 @@
-# Server e MCP di D-List
+# Server e MCP di Nodifeed (D-List)
 
 Un solo programma: le API per l'app (`/v1`), l'MCP per Claude e ChatGPT (`/mcp`), l'accesso OAuth, le notifiche e i promemoria. I dati stanno in PostgreSQL. Il contratto è in [docs/api.md](../docs/api.md).
 
@@ -28,13 +28,15 @@ npm test   # crea ed elimina database temporanei; altro server con TEST_DATABASE
 | `PORT` | | 3000 se manca |
 | `IP_HEADER` | dietro un proxy | Header scritto dal proxy con l'indirizzo del client; su Railway `x-real-ip` |
 | `RESEND_API_KEY` o `SMTP_URL` | fuori da localhost | Invio dei codici di accesso |
-| `MAIL_FROM` | con le email | Mittente, per esempio `D-List <accesso@esempio.it>` |
+| `MAIL_FROM` | con le email | Mittente, per esempio `Nodifeed <accesso@esempio.it>` |
 | `PUSH` | | `expo` manda le notifiche vere, `log` le scrive nei log |
 | `EXPO_ACCESS_TOKEN` | se richiesto da Expo | Protegge l'invio delle notifiche |
 | `PUSH_SHOW_CONTENT` | | `no` toglie domanda, scelta e motivo dalle notifiche |
 | `APP_STORE_URL`, `PLAY_STORE_URL` | | Link mostrati nella pagina di invito |
 
 Le migrazioni partono da sole all'avvio.
+
+Il nome mostrato alle persone sta in `src/brand.ts`.
 
 ## Railway
 

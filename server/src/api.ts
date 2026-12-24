@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { authenticate, sendCode, signIn, signOut, type User } from './auth.js'
@@ -46,7 +47,7 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
     .post('/auth/code', async c => {
       limit(`code:${ip(c)}`, 60, HOUR)
       const { email } = await read(c, Body.code)
-      return c.json(await sendCode(ctx, email, 'Serve per entrare in D-List.'))
+      return c.json(await sendCode(ctx, email, `Serve per entrare in ${APP_NAME}.`))
     })
     .post('/auth/verify', async c => {
       limit(`verify:${ip(c)}`, 60, HOUR)

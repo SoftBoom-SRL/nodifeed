@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js'
 import type { Config } from './config.js'
 import type { Ctx } from './ctx.js'
 import type { Option } from './decisions.js'
@@ -84,7 +85,7 @@ export function compose(n: Due, showContent: boolean): Pick<PushMessage, 'title'
   if (n.type === 'reminder') {
     if (!n.todo) return null
     return {
-      title: 'D-List',
+      title: APP_NAME,
       body: n.todo === 1 ? 'C’è ancora una scelta che aspetta te' : `Ci sono ancora ${n.todo} scelte che aspettano te`,
       channelId: 'reminders',
     }

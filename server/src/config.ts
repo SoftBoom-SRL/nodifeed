@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js'
 import * as z from 'zod'
 
 const Env = z.object({
@@ -7,7 +8,7 @@ const Env = z.object({
   PORT: z.coerce.number().int().default(3000),
   /** Header con l'indirizzo del client, scritto dal proxy davanti al server (su Railway: x-real-ip). */
   IP_HEADER: z.string().optional(),
-  MAIL_FROM: z.string().default('D-List <noreply@localhost>'),
+  MAIL_FROM: z.string().default(`${APP_NAME} <noreply@localhost>`),
   RESEND_API_KEY: z.string().optional(),
   SMTP_URL: z.string().optional(),
   /** "expo" manda le notifiche vere, "log" le scrive nei log. */

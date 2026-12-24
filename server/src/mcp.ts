@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js'
 import { createMcpHandler, McpServer, requireBearerAuth, type AuthInfo } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { USER_COLUMNS, type User } from './auth.js'
@@ -7,7 +8,7 @@ import { AppError } from './errors.js'
 import { mcpUrl, SCOPE, verifyAccessToken } from './oauth.js'
 import { listPeople, matchPeople, requireActor, type Person } from './people.js'
 
-const INSTRUCTIONS = `D-List manda una decisione alla persona dell'organizzazione che deve prenderla. Lei risponde dal telefono.
+const INSTRUCTIONS = `${APP_NAME} manda una decisione alla persona dell'organizzazione che deve prenderla. Lei risponde dal telefono.
 
 - Usa send_decision quando l'utente dice a chi far decidere. Il destinatario lo sceglie sempre l'utente: se non lo dice, chiediglielo.
 - Scrivi una domanda sola, breve e comprensibile a chi non ha letto la chat. Nel contesto metti solo ciò che serve per decidere.
@@ -40,7 +41,7 @@ const candidate = (p: Person) => `- ${p.name}, ${p.email}${p.bio ? `: ${p.bio.re
 
 function build(ctx: Ctx, auth: AuthInfo) {
   const { userId, clientName } = auth.extra as { userId: string; clientName: string }
-  const server = new McpServer({ name: 'd-list', title: 'D-List', version: '0.1.0' }, { instructions: INSTRUCTIONS })
+  const server = new McpServer({ name: APP_NAME.toLowerCase(), title: APP_NAME, version: '0.1.0' }, { instructions: INSTRUCTIONS })
   const _meta = { securitySchemes: [{ type: 'oauth2', scopes: [SCOPE] }] }
 
   const actor = async () => {
@@ -55,7 +56,7 @@ function build(ctx: Ctx, auth: AuthInfo) {
       return { content: [{ type: 'text' as const, text: say ?? JSON.stringify(data) }], structuredContent: data }
     } catch (e) {
       if (!(e instanceof AppError)) console.error(e)
-      const message = e instanceof AppError ? e.message : 'D-List ha avuto un problema. Riprova tra poco.'
+      const message = e instanceof AppError ? e.message : `${APP_NAME} ha avuto un problema. Riprova tra poco.`
       return { content: [{ type: 'text' as const, text: message }], isError: true }
     }
   }

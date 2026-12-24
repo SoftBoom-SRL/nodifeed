@@ -1,4 +1,4 @@
-# API di D-List, versione 1
+# API di Nodifeed (D-List), versione 1
 
 Contratto tra il server e l'app mobile. L'MCP usa le stesse regole ma ha i suoi strumenti, descritti in fondo.
 
@@ -171,7 +171,7 @@ Le manda il servizio push di Expo. Ogni notifica ha in `data`: `{ "type": Tipo, 
 | `answered` | chi ha chiesto | a minuto finito | Fausto ha scelto: Sì | la domanda, poi il motivo |
 | `answered` | chi doveva decidere, se decide chi ha chiesto | a minuto finito | Matteo ha scelto: Claude | la domanda, poi il motivo |
 | `withdrawn` | chi doveva decidere | a minuto finito | Matteo ha ritirato la richiesta | la domanda, poi il motivo |
-| `reminder` | chi ha richieste in sospeso | una volta al giorno, dal lunedì al venerdì, all'ora scelta | D-List | Ci sono ancora 5 scelte che aspettano te |
+| `reminder` | chi ha richieste in sospeso | una volta al giorno, dal lunedì al venerdì, all'ora scelta | Nodifeed | Ci sono ancora 5 scelte che aspettano te |
 
 - `categoryId`: `yes_no` o `choice` per `request`, `passed` e `returned`. Manca nelle altre. L'app registra la categoria `yes_no` con i pulsanti No, Passa, Sì.
 - Chi gestisce il server può nascondere il contenuto con `PUSH_SHOW_CONTENT=no`. Allora domanda, scelta e motivo non compaiono, e `categoryId` manca sempre: per rispondere bisogna aprire l'app.

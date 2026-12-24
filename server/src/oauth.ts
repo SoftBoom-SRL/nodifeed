@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js'
 import { randomUUID } from 'node:crypto'
 import { OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol/server'
 import { Hono, type Context } from 'hono'
@@ -45,7 +46,7 @@ export const resourceMetadata = (ctx: Ctx) => ({
   authorization_servers: [ctx.config.PUBLIC_URL],
   scopes_supported: [SCOPE],
   bearer_methods_supported: ['header'],
-  resource_name: 'D-List',
+  resource_name: APP_NAME,
 })
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -170,7 +171,7 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
     const r = await find(ctx.db, f('request'))
     const email = z.email().max(254).safeParse(normalizeEmail(f('email')))
     if (!email.success) return c.html(emailPage({ ...shown(r), error: 'Controlla l’indirizzo email.' }), 400)
-    const { login_id } = await sendCode(ctx, email.data, `Serve per collegare ${r.name} al tuo account D-List.`)
+    const { login_id } = await sendCode(ctx, email.data, `Serve per collegare ${r.name} al tuo account ${APP_NAME}.`)
     return c.html(codePage({ ...shown(r), login: login_id, email: email.data }))
   })
 
@@ -188,7 +189,7 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
     }
     const user = await ctx.db.query<{ id: string }>('select id from users where email = $1 and org_id is not null', [email])
     if (!user.rows[0]) {
-      return c.html(messagePage('Prima entra in D-List', 'Questa email non è ancora in un’organizzazione. Apri D-List sul telefono, entra con la stessa email e poi ripeti il collegamento.'), 403)
+      return c.html(messagePage(`Prima entra in ${APP_NAME}`, `Questa email non è ancora in un’organizzazione. Apri ${APP_NAME} sul telefono, entra con la stessa email e poi ripeti il collegamento.`), 403)
     }
     const code = newToken('dlx')
     await tx(ctx.db, async t => {
