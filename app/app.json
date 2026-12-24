@@ -1,6 +1,12 @@
 {
   "expo": {
     "name": "Nodifeed",
-    "slug": "nodifeed"
+    "slug": "nodifeed",
+    "extra": {
+      "eas": {
+        "projectId": "a44da0eb-af5e-461a-8c14-30d0d1f64fe7"
+      }
+    },
+    "owner": "matteo1522"
   }
 }

@@ -43,7 +43,7 @@ npm ci
 npm run testflight
 ```
 
-La prima volta eas-cli scrive in `app.json` l'id del progetto Expo: va messo su main, perché senza quell'id le notifiche push non arrivano. `npx testflight` su Windows non parte.
+L'id del progetto Expo sta in `app.json` e quello di App Store Connect in `eas.json`: chi pubblica una propria versione li sostituisce con i suoi, insieme all'identificativo in `app.config.ts`. `npx testflight` su Windows non parte.
 
 Usa `npm run testflight` e non `eas build`: questo repository ha gli hash SHA-256 e Expo li rifiuta (`"gitCommitHash" length must be 40 characters long`). Lo script lancia eas-cli senza git. Per gli altri comandi: `npm run eas -- credentials -p ios`.
 
