@@ -3,12 +3,13 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { apiRoutes } from './api.js'
+import { readAccessLink } from './auth.js'
 import type { Ctx } from './ctx.js'
 import { AppError } from './errors.js'
 import { createLimiter } from './limit.js'
 import { mcpEndpoint } from './mcp.js'
 import { authorizationServerMetadata, oauthRoutes, resourceMetadata } from './oauth.js'
-import { invitePage, messagePage } from './pages.js'
+import { accessPage, invitePage, messagePage } from './pages.js'
 import { readInvite } from './people.js'
 
 export function createApp(ctx: Ctx) {
@@ -34,19 +35,23 @@ export function createApp(ctx: Ctx) {
   app.get('/health', async c => { await ctx.db.query('select 1'); return c.json({ ok: true }) })
   app.route('/v1', apiRoutes(ctx, limit, ip))
 
-  app.get('/i/:token', async c => {
-    c.header('referrer-policy', 'no-referrer')
-    c.header('cache-control', 'no-store')
-    limit(`invite:${ip(c)}`, 300, 3_600_000)
-    const token = c.req.param('token')
-    try {
-      const invite = await readInvite(ctx, token)
-      return c.html(invitePage({ ...invite, token, server: ctx.config.PUBLIC_URL, ios: ctx.config.APP_STORE_URL, android: ctx.config.PLAY_STORE_URL }))
-    } catch (e) {
-      if (!(e instanceof AppError)) throw e
-      return c.html(messagePage('Invito non valido', e.message), e.status)
-    }
-  })
+  /** Pagine aperte da un link ricevuto in un messaggio. */
+  const linkPage = <T>(path: string, read: (token: string) => Promise<T>, show: (t: T, link: { token: string; server: string; ios?: string; android?: string }) => ReturnType<typeof messagePage>) =>
+    app.get(`${path}/:token`, async c => {
+      c.header('referrer-policy', 'no-referrer')
+      c.header('cache-control', 'no-store')
+      limit(`link:${ip(c)}`, 300, 3_600_000)
+      const token = c.req.param('token')!
+      try {
+        const link = { token, server: ctx.config.PUBLIC_URL, ios: ctx.config.APP_STORE_URL, android: ctx.config.PLAY_STORE_URL }
+        return c.html(show(await read(token), link))
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e
+        return c.html(messagePage('Link non valido', e.message), e.status)
+      }
+    })
+  linkPage('/i', t => readInvite(ctx, t), (i, link) => invitePage({ ...i, ...link }))
+  linkPage('/a', t => readAccessLink(ctx, t), (a, link) => accessPage({ ...a, ...link }))
 
   // Anche i client MCP che girano in un browser devono poter leggere queste risposte
   const open = cors({

@@ -38,7 +38,7 @@ const brief = (d: Decision) => ({
   sent_at: d.created_at,
 })
 
-const candidate = (p: Person) => `- ${p.name}, ${p.email}${p.bio ? `: ${p.bio.replace(/\s+/g, ' ').slice(0, 140)}` : ''} (id ${p.id})`
+const candidate = (p: Person) => `- ${p.name}${p.bio ? `: ${p.bio.replace(/\s+/g, ' ').slice(0, 140)}` : ''} (id ${p.id})`
 
 function build(ctx: Ctx, auth: AuthInfo) {
   const { userId, clientName } = auth.extra as { userId: string; clientName: string }
@@ -70,14 +70,14 @@ function build(ctx: Ctx, auth: AuthInfo) {
     _meta,
   }, () => run(async () => {
     const people = await listPeople(ctx, await actor())
-    return { data: { people: people.map(({ id, name, email, bio, is_me }) => ({ id, name, email, about: bio, is_me })) } }
+    return { data: { people: people.map(({ id, name, bio, is_me }) => ({ id, name, about: bio, is_me })) } }
   }))
 
   server.registerTool('send_decision', {
     title: 'Manda una decisione',
     description: 'Manda una decisione a una persona, che riceve subito una notifica sul telefono. Senza options la risposta è Sì o No. Se il nome non esiste o è ambiguo non invia nulla e restituisce i candidati.',
     inputSchema: z.object({
-      to: text(254).describe('Nome, email o id della persona indicata dall’utente'),
+      to: text(100).describe('Nome o id della persona indicata dall’utente'),
       question: text(200).describe('Una sola domanda, chiara anche per chi non ha letto la chat'),
       context: z.string().trim().max(1000).default('').describe('Ciò che serve per decidere, in poche righe. Solo testo; i link si possono aprire'),
       options: z.array(z.object({

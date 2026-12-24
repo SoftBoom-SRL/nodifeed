@@ -15,8 +15,6 @@ export default defineRailway(() => {
       IP_HEADER: 'x-real-ip',
       PUSH: 'expo',
       PUBLIC_URL: preserve(),
-      MAIL_FROM: preserve(),
-      RESEND_API_KEY: preserve(),
       EXPO_ACCESS_TOKEN: preserve(),
     },
   })

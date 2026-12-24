@@ -1,85 +1,29 @@
-import { APP_NAME } from './brand.js'
-import { randomInt, timingSafeEqual } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import type { Ctx } from './ctx.js'
+import { tx, type Queryable } from './db.js'
 import { AppError } from './errors.js'
 import { after, DAY, HOUR, MINUTE, newToken, sha256, UUID } from './util.js'
 
-const CODE_TTL = 10 * MINUTE
 const SESSION_TTL = 180 * DAY
-const MAX_ATTEMPTS = 5
-const MAX_CODES_PER_HOUR = 5
+const CONNECT_TTL = 5 * MINUTE
 
 export type User = {
   id: string
-  email: string
-  name: string | null
+  name: string
   bio: string
   timezone: string
   reminders: boolean
   reminder_hour: number
   org_id: string | null
 }
-export const USER_COLUMNS = 'u.id, u.email, u.name, u.bio, u.timezone, u.reminders, u.reminder_hour, u.org_id'
+export const USER_COLUMNS = 'u.id, u.name, u.bio, u.timezone, u.reminders, u.reminder_hour, u.org_id'
 
-export const normalizeEmail = (e: string) => e.trim().toLowerCase()
-
-/** Manda un codice via email. `why` spiega a chi lo riceve a cosa serve. */
-export async function sendCode(ctx: Ctx, rawEmail: string, why: string) {
-  const email = normalizeEmail(rawEmail)
-  const now = ctx.now()
-  const { rows } = await ctx.db.query<{ n: number; first: Date }>(
-    'select count(*)::int n, min(created_at) as first from login_codes where email = $1 and created_at > $2',
-    [email, after(now, -HOUR)],
-  )
-  if (rows[0]!.n >= MAX_CODES_PER_HOUR) {
-    throw new AppError('too_many_requests', 'Hai chiesto troppi codici. Riprova tra un’ora.',
-      Math.ceil((rows[0]!.first.getTime() + HOUR - now.getTime()) / 1000))
-  }
-  const code = String(randomInt(1_000_000)).padStart(6, '0')
-  const r = await ctx.db.query<{ id: string }>(
-    'insert into login_codes (email, code_hash, created_at, expires_at) values ($1, $2, $3, $4) returning id',
-    [email, sha256(`${email}:${code}`), now, after(now, CODE_TTL)],
-  )
-  await ctx.mail({
-    to: email,
-    subject: `${code} è il tuo codice ${APP_NAME}`,
-    text: `Il tuo codice è ${code}\n\n${why}\nVale 10 minuti. Non darlo a nessuno: ${APP_NAME} non te lo chiederà mai.\n\nSe non l’hai chiesto tu, ignora questa email.`,
-  })
-  return { login_id: r.rows[0]!.id, expires_in: CODE_TTL / 1000 }
-}
-
-/** Controlla il codice e restituisce l'email confermata. Ogni codice si usa una volta sola. */
-export async function checkCode(ctx: Ctx, loginId: string, code: string): Promise<string> {
-  if (!UUID.test(loginId)) throw new AppError('wrong_code')
-  // Il tentativo si conta prima del confronto, così richieste in parallelo non aggirano il limite
-  const { rows } = await ctx.db.query<{ email: string; code_hash: string }>(
-    'update login_codes set attempts = attempts + 1 where id = $1 and attempts < $2 and expires_at > $3 returning email, code_hash',
-    [loginId, MAX_ATTEMPTS, ctx.now()],
-  )
-  const row = rows[0]
-  if (!row || !timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(sha256(`${row.email}:${code.trim()}`)))) {
-    throw new AppError('wrong_code')
-  }
-  const used = await ctx.db.query(
-    'update login_codes set attempts = $2, expires_at = $3 where id = $1 and expires_at > $3',
-    [loginId, MAX_ATTEMPTS, ctx.now()],
-  )
-  if (!used.rowCount) throw new AppError('wrong_code')
-  return row.email
-}
-
-export async function signIn(ctx: Ctx, loginId: string, code: string) {
-  const email = await checkCode(ctx, loginId, code)
-  const now = ctx.now()
-  const { rows } = await ctx.db.query<User>(
-    `insert into users as u (email, created_at) values ($1, $2)
-     on conflict (email) do update set email = excluded.email returning ${USER_COLUMNS}`,
-    [email, now],
-  )
+export async function openSession(ctx: Ctx, q: Queryable, userId: string) {
   const token = newToken('dls')
-  await ctx.db.query('insert into sessions (user_id, token_hash, created_at, expires_at) values ($1, $2, $3, $4)',
-    [rows[0]!.id, sha256(token), now, after(now, SESSION_TTL)])
-  return { token, user: rows[0]! }
+  const now = ctx.now()
+  await q.query('insert into sessions (user_id, token_hash, created_at, expires_at) values ($1, $2, $3, $4)',
+    [userId, sha256(token), now, after(now, SESSION_TTL)])
+  return token
 }
 
 export async function authenticate(ctx: Ctx, header: string | undefined): Promise<{ user: User; sessionId: string }> {
@@ -102,3 +46,78 @@ export async function authenticate(ctx: Ctx, header: string | undefined): Promis
 }
 
 export const signOut = (ctx: Ctx, sessionId: string) => ctx.db.query('delete from sessions where id = $1', [sessionId])
+
+/**
+ * Link per rientrare da un altro telefono. `self` lo crea la persona dal vecchio telefono, `permanent` lo
+ * conserva da parte, `owner` lo crea per lei chi ha creato l'organizzazione.
+ */
+export async function createAccessLink(ctx: Ctx, q: Queryable, userId: string, createdBy: string, kind: 'self' | 'owner' | 'permanent') {
+  const token = newToken('dle')
+  const expires = kind === 'permanent' ? null : after(ctx.now(), kind === 'self' ? 10 * MINUTE : DAY)
+  await q.query(
+    `insert into access_links (user_id, created_by, kind, token_hash, expires_at) values ($1, $2, $3, $4, $5)
+     on conflict (user_id, kind) do update set created_by = excluded.created_by, token_hash = excluded.token_hash,
+       expires_at = excluded.expires_at`,
+    [userId, createdBy, kind, sha256(token), expires])
+  return { url: `${ctx.config.PUBLIC_URL}/a/${token}`, expires_at: expires?.toISOString() ?? null }
+}
+
+/** Si può leggere senza consumarlo: le anteprime dei messaggi aprono i link da sole. */
+export async function readAccessLink(ctx: Ctx, token: string) {
+  const { rows } = await ctx.db.query<{ name: string }>(
+    `select u.name from access_links a join users u on u.id = a.user_id
+     where a.token_hash = $1 and (a.expires_at is null or a.expires_at > $2)`, [sha256(token), ctx.now()])
+  if (!rows[0]) throw new AppError('wrong_code')
+  return rows[0]
+}
+
+export const useAccessLink = (ctx: Ctx, token: string) =>
+  tx(ctx.db, async t => {
+    const { rows } = await t.query<{ user_id: string; kind: string }>(
+      'delete from access_links where token_hash = $1 and (expires_at is null or expires_at > $2) returning user_id, kind',
+      [sha256(token), ctx.now()])
+    const link = rows[0]
+    if (!link) throw new AppError('wrong_code')
+    // Il vecchio telefono è perso: non deve poter decidere. Così la persona si accorge anche di un link creato a sua insaputa
+    if (link.kind !== 'self') await t.query('delete from sessions where user_id = $1', [link.user_id])
+    const session = await openSession(ctx, t, link.user_id)
+    const user = await t.query<User>(`select ${USER_COLUMNS} from users u where u.id = $1`, [link.user_id])
+    return { token: session, user: user.rows[0]! }
+  })
+
+// Senza lettere e cifre che si confondono: 31 simboli, 8 posizioni, circa 40 bit
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ2345678'
+const normalizeCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+/** Codice da scrivere nella pagina che collega Claude o ChatGPT. */
+export async function createConnectCode(ctx: Ctx, userId: string) {
+  const code = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
+  await ctx.db.query(
+    `insert into connect_codes (user_id, code_hash, expires_at) values ($1, $2, $3)
+     on conflict (user_id) do update set code_hash = excluded.code_hash, expires_at = excluded.expires_at`,
+    [userId, sha256(code), after(ctx.now(), CONNECT_TTL)])
+  return { code: `${code.slice(0, 4)}-${code.slice(4)}`, expires_in: CONNECT_TTL / 1000 }
+}
+
+export async function useConnectCode(ctx: Ctx, code: string) {
+  const { rows } = await ctx.db.query<{ user_id: string }>(
+    'delete from connect_codes where code_hash = $1 and expires_at > $2 returning user_id', [sha256(normalizeCode(code)), ctx.now()])
+  if (!rows[0]) throw new AppError('wrong_code', 'Codice sbagliato o scaduto. Creane uno nuovo nell’app.')
+  return rows[0].user_id
+}
+
+export async function listConnections(ctx: Ctx, userId: string) {
+  const { rows } = await ctx.db.query<{ id: string; name: string; connected_at: Date }>(
+    `select t.family id, c.name, min(t.connected_at) connected_at from oauth_tokens t join oauth_clients c on c.id = t.client_id
+     where t.user_id = $1 and t.kind = 'refresh' and t.expires_at > $2 group by t.family, c.name order by 3 desc`,
+    [userId, ctx.now()])
+  return rows
+}
+
+export async function removeConnection(ctx: Ctx, userId: string, id: string) {
+  const r = UUID.test(id) && await ctx.db.query('delete from oauth_tokens where user_id = $1 and family = $2', [userId, id])
+  if (!r || !r.rowCount) throw new AppError('not_found')
+}
+
+/** Per quanto tempo l'app può ripetere la registrazione se la prima risposta si è persa. */
+export const SIGNUP_RETRY = HOUR

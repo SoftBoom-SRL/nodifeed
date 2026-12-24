@@ -1,7 +1,6 @@
-import { APP_NAME } from './brand.js'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
-import { authenticate, sendCode, signIn, signOut, type User } from './auth.js'
+import * as auth from './auth.js'
 import type { Ctx } from './ctx.js'
 import * as decisions from './decisions.js'
 import { AppError } from './errors.js'
@@ -9,14 +8,18 @@ import type { Limiter } from './limit.js'
 import * as people from './people.js'
 import { HOUR } from './util.js'
 
-type Env = { Variables: { user: User; sessionId: string } }
+type Env = { Variables: { user: auth.User; sessionId: string } }
 
 const Reason = z.string().trim().max(200, 'Il motivo può avere al massimo 200 caratteri.').default('')
 const Name = z.string().trim().min(1, 'Scrivi un nome.').max(60, 'Il nome può avere al massimo 60 caratteri.')
 
 const Body = {
-  code: z.object({ email: z.string().trim().pipe(z.email('Controlla l’indirizzo email.').max(254)) }),
-  verify: z.object({ login_id: z.string(), code: z.string() }),
+  signup: z.intersection(
+    z.object({ request_id: z.uuidv4(), name: Name }),
+    z.union([z.object({ invite: z.string().min(1) }), z.object({ organization: Name })]),
+  ),
+  access: z.object({ token: z.string() }),
+  accessLink: z.object({ permanent: z.boolean().default(false) }),
   me: z.object({
     name: Name,
     bio: z.string().trim().max(1000, 'La scheda può avere al massimo 1000 caratteri.'),
@@ -38,21 +41,20 @@ async function read<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer
   const r = schema.safeParse(json)
   if (r.success) return r.data
   // I messaggi scritti da noi sono in italiano; quelli di zod no, quindi non si mostrano
-  const own = r.error.issues.find(i => /[.]$/.test(i.message))
+  const own = r.error.issues.flatMap(i => i.code === 'invalid_union' ? i.errors.flat() : [i]).find(i => /[.]$/.test(i.message))
   throw new AppError('invalid', own?.message)
 }
 
 export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) {
   const open = new Hono()
-    .post('/auth/code', async c => {
-      limit(`code:${ip(c)}`, 60, HOUR)
-      const { email } = await read(c, Body.code)
-      return c.json(await sendCode(ctx, email, `Serve per entrare in ${APP_NAME}.`))
+    .post('/auth/signup', async c => {
+      limit(`signup:${ip(c)}`, 60, HOUR)
+      const { token, user } = await people.signUp(ctx, await read(c, Body.signup))
+      return c.json({ token, me: await people.me(ctx, user) }, 201)
     })
-    .post('/auth/verify', async c => {
-      limit(`verify:${ip(c)}`, 60, HOUR)
-      const b = await read(c, Body.verify)
-      const { token, user } = await signIn(ctx, b.login_id, b.code)
+    .post('/auth/access', async c => {
+      limit(`access:${ip(c)}`, 60, HOUR)
+      const { token, user } = await auth.useAccessLink(ctx, (await read(c, Body.access)).token)
       return c.json({ token, me: await people.me(ctx, user) })
     })
     .get('/invites/:token', async c => {
@@ -63,7 +65,7 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
   const app = new Hono<Env>()
   app.route('/', open)
   app.use(async (c, next) => {
-    const { user, sessionId } = await authenticate(ctx, c.req.header('authorization'))
+    const { user, sessionId } = await auth.authenticate(ctx, c.req.header('authorization'))
     c.set('user', user)
     c.set('sessionId', sessionId)
     await next()
@@ -71,9 +73,9 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
   const actor = (c: Context<Env>) => people.requireActor(c.get('user'))
   /** Il profilo riletto dal database, dopo una modifica. */
   const freshMe = async (c: Context<Env>) =>
-    people.me(ctx, (await authenticate(ctx, c.req.header('authorization'))).user)
+    people.me(ctx, (await auth.authenticate(ctx, c.req.header('authorization'))).user)
 
-  app.post('/auth/logout', async c => { await signOut(ctx, c.get('sessionId')); return c.body(null, 204) })
+  app.post('/auth/logout', async c => { await auth.signOut(ctx, c.get('sessionId')); return c.body(null, 204) })
 
   app.get('/me', async c => c.json(await people.me(ctx, c.get('user'))))
   app.patch('/me', async c => {
@@ -82,6 +84,15 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
   })
   app.delete('/me', async c => { await people.deleteAccount(ctx, c.get('user')); return c.body(null, 204) })
 
+  app.post('/me/access-link', async c => {
+    const { permanent } = await read(c, Body.accessLink)
+    const id = c.get('user').id
+    return c.json(await auth.createAccessLink(ctx, ctx.db, id, id, permanent ? 'permanent' : 'self'), 201)
+  })
+  app.post('/me/connect-code', async c => c.json(await auth.createConnectCode(ctx, actor(c).id), 201))
+  app.get('/connections', async c => c.json({ connections: await auth.listConnections(ctx, c.get('user').id) }))
+  app.delete('/connections/:id', async c => { await auth.removeConnection(ctx, c.get('user').id, c.req.param('id')); return c.body(null, 204) })
+
   app.post('/organization', async c => {
     await people.createOrganization(ctx, c.get('user').id, (await read(c, Body.organization)).name)
     return c.json(await freshMe(c), 201)
@@ -89,6 +100,8 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
   app.delete('/organization/membership', async c => { await people.leaveOrganization(ctx, actor(c)); return c.body(null, 204) })
   app.get('/people', async c => c.json({ people: await people.listPeople(ctx, actor(c)) }))
   app.delete('/people/:id', async c => { await people.removeMember(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
+
+  app.post('/people/:id/access-link', async c => c.json(await people.createMemberLink(ctx, actor(c), c.req.param('id')), 201))
 
   app.post('/invites', async c => c.json(await people.createInvite(ctx, actor(c)), 201))
   app.delete('/invites/:id', async c => { await people.revokeInvite(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })

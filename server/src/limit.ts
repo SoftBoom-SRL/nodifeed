@@ -1,7 +1,7 @@
 import { AppError } from './errors.js'
 import type { Ctx } from './ctx.js'
 
-/** Limite di tentativi in memoria, per istanza. I limiti sulle email stanno nel database. */
+/** Limite di tentativi in memoria, per istanza. */
 export function createLimiter(ctx: Pick<Ctx, 'now'>) {
   const seen = new Map<string, { n: number; until: number }>()
   return (key: string, max: number, windowMs: number) => {

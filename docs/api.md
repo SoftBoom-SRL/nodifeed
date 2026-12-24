@@ -17,47 +17,63 @@ Contratto tra il server e l'app mobile. L'MCP usa le stesse regole ma ha i suoi 
 | HTTP | `code` | Quando |
 | --- | --- | --- |
 | 400 | `invalid` | Dati mancanti o non validi |
-| 400 | `wrong_code` | Codice email sbagliato, scaduto o già usato |
+| 400 | `wrong_code` | Link o codice sbagliato, scaduto o già usato |
 | 401 | `unauthorized` | Token mancante, scaduto o revocato: tornare all'ingresso |
 | 403 | `not_allowed` | Chi chiama vede la decisione ma non può fare questa azione |
 | 403 | `no_organization` | Serve prima entrare in un'organizzazione |
 | 404 | `not_found` | Non esiste, oppure chi chiama non è coinvolto |
 | 409 | `closed` | Il minuto è passato, oppure la decisione è già stata chiusa |
 | 409 | `already_in_organization` | Bisogna prima uscire dall'organizzazione attuale |
+| 409 | `name_taken` | Nell'organizzazione c'è già una persona con questo nome |
 | 410 | `invite_expired` | Invito scaduto o revocato |
 | 429 | `too_many_requests` | Troppi tentativi; c'è anche l'header `Retry-After` in secondi |
 
 ## Ingresso
 
-Si entra con l'email e un codice di 6 cifre. Non ci sono password. Lo stesso indirizzo serve per collegare Claude e ChatGPT.
+Non ci sono email né password. La persona nasce sul telefono, con un link di invito oppure creando un'organizzazione, e il `token` resta nel portachiavi del telefono.
 
-### `POST /auth/code` (pubblico)
+### `POST /auth/signup` (pubblico)
 
-`{ "email": "fausto@example.com" }` → `200 { "login_id": "…", "expires_in": 600 }`
+```json
+{ "request_id": "<uuid v4>", "name": "Fausto", "invite": "<token dell'invito>" }
+{ "request_id": "<uuid v4>", "name": "Matteo", "organization": "Softboom" }
+```
 
-Risponde allo stesso modo anche se l'email è nuova.
+→ `201 { "token": "…", "me": Me }`
 
-### `POST /auth/verify` (pubblico)
+- `request_id` lo genera l'app e lo conserva finché non riceve risposta. Riprovare con lo stesso valore entro un'ora non crea una seconda persona. È segreto come un token.
+- Due persone con lo stesso nome nella stessa organizzazione non sono ammesse: `409 name_taken`. Di solito è qualcuno che ha cambiato telefono.
 
-`{ "login_id": "…", "code": "123456" }` → `200 { "token": "…", "me": Me }`
+### Rientrare da un altro telefono
 
-Se l'email è nuova crea la persona, con `name` a `null`. Dopo 5 tentativi sbagliati serve un codice nuovo.
+Si rientra sempre allo stesso modo: aprendo un link di rientro, che si usa una volta sola.
+
+| Caso | Chi crea il link | Vale | Gli altri telefoni |
+| --- | --- | --- | --- |
+| Ho ancora il vecchio telefono | la persona, `POST /me/access-link` `{}` | 10 minuti | restano collegati |
+| L'ho perso | chi ha creato l'organizzazione, `POST /people/{id}/access-link` | 24 ore | escono |
+| L'ha perso chi ha creato l'organizzazione | lui stesso, in anticipo: `POST /me/access-link` `{ "permanent": true }` | finché non si usa | escono |
+
+- Le due chiamate rispondono `201 { "url": "https://<server>/a/<token>", "expires_at": "…" | null }`. Un link nuovo annulla il precedente dello stesso tipo.
+- `POST /auth/access` (pubblico) `{ "token": "…" }` → `200 { "token": "…", "me": Me }`
+
+La pagina `https://<server>/a/<token>` apre l'app con `dlist://access/<token>?server=<indirizzo del server, codificato>`.
 
 ### `POST /auth/logout`
 
-→ `204`. Revoca il token e smette di mandare notifiche a questo telefono.
+→ `204`. Revoca il token e smette di mandare notifiche a questo telefono. Prima di chiamarla l'app avvisa che per rientrare servirà un link.
 
 ## Io
 
 ```ts
 type Me = {
   id: string
-  email: string
-  name: string | null          // null: chiedere il nome prima di tutto il resto
+  name: string
   bio: string                  // scheda personale, "" se vuota
   timezone: string             // IANA, "Europe/Rome" all'inizio
   reminders: boolean           // promemoria giornaliero, true all'inizio
   reminder_hour: number        // ora locale, da 9 a 17; 10 all'inizio
+  has_permanent_link: boolean  // se è false e is_owner è true, il profilo propone di salvare un link di rientro
   organization: null | { id: string; name: string; is_owner: boolean }
 }
 ```
@@ -66,23 +82,31 @@ type Me = {
 - `PATCH /me` → `Me`. Si mandano solo i campi da cambiare: `name` (1-60), `bio` (0-1000), `timezone`, `reminders`, `reminder_hour`.
 - `DELETE /me` → `204`. Elimina l'account, richiesto da App Store e Google Play. Il nome sparisce anche dallo storico degli altri. Le richieste in sospeso si comportano come in "Uscire dall'organizzazione".
 
+## Collegare Claude e ChatGPT
+
+La persona aggiunge il connettore `https://<server>/mcp` in Claude o ChatGPT. Si apre una pagina che chiede un codice, e il codice lo dà l'app.
+
+- `POST /me/connect-code` → `201 { "code": "ABCD-EFGH", "expires_in": 300 }`. Vale 5 minuti e una volta sola; uno nuovo annulla il precedente. Accanto, l'app scrive di non darlo a nessuno.
+- `GET /connections` → `{ "connections": { "id": string, "name": string, "connected_at": string }[] }`
+- `DELETE /connections/{id}` → `204`. Scollega subito.
+
 ## Organizzazione e inviti
 
-Ogni persona sta in una sola organizzazione. Serve `name` prima di crearla o entrarci.
+Ogni persona sta in una sola organizzazione.
 
-- `POST /organization` `{ "name": "Softboom" }` → `201 Me`
+- `POST /organization` `{ "name": "Softboom" }` → `201 Me`. Per chi ha già un account ma è uscito dalla sua organizzazione.
 - `GET /people` → `{ "people": Person[] }`, in ordine alfabetico, compreso chi chiama
 - `DELETE /people/{id}` → `204`. Solo chi ha creato l'organizzazione può togliere una persona.
 - `DELETE /organization/membership` → `204`. Uscire dall'organizzazione. Le richieste mandate da chi esce vengono ritirate; quelle che aspettavano lui tornano a chi le ha mandate. Se esce chi l'ha creata, passa alla persona presente da più tempo.
 - `POST /invites` → `201 { "id": "…", "url": "https://<server>/i/<token>", "expires_at": "…" }`. Può farlo chiunque. Il link vale 7 giorni e per più persone.
 - `DELETE /invites/{id}` → `204`. Revoca il link.
 - `GET /invites/{token}` (pubblico) → `{ "organization": "Softboom", "invited_by": "Matteo" }`
-- `POST /invites/{token}/accept` → `200 Me`
+- `POST /invites/{token}/accept` → `200 Me`. Per chi ha già un account; chi è nuovo usa `/auth/signup`.
 
 La pagina `https://<server>/i/<token>` apre l'app con `dlist://invite/<token>?server=<indirizzo del server, codificato>`. `server` serve a chi installa un server proprio.
 
 ```ts
-type Person = { id: string; name: string; bio: string; email: string; is_me: boolean }
+type Person = { id: string; name: string; bio: string; is_me: boolean }
 ```
 
 ## Decisioni
@@ -181,7 +205,7 @@ Le manda il servizio push di Expo. Ogni notifica ha in `data`: `{ "type": Tipo, 
 
 ## Strumenti dell'MCP
 
-Indirizzo `https://<server>/mcp`, accesso OAuth con la stessa email dell'app.
+Indirizzo `https://<server>/mcp`, accesso OAuth con un codice preso dall'app.
 
 | Strumento | Cosa fa |
 | --- | --- |

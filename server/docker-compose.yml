@@ -17,9 +17,6 @@ services:
       DATABASE_URL: postgres://postgres:${DB_PASSWORD:-dlist}@db:5432/dlist
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       IP_HEADER: ${IP_HEADER:-}
-      MAIL_FROM: ${MAIL_FROM:-}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      SMTP_URL: ${SMTP_URL:-}
       PUSH: ${PUSH:-log}
       PUSH_SHOW_CONTENT: ${PUSH_SHOW_CONTENT:-yes}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}

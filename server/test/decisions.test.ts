@@ -162,7 +162,7 @@ test('eliminare l’account toglie i dati e passa la proprietà', async () => {
   expect((await t.matteo.raw('GET', '/me')).status).toBe(401)
   expect(await t.fausto.history()).toMatchObject([{ requester: { name: 'Utente eliminato' } }])
   expect(await t.fausto.ok('GET', '/me')).toMatchObject({ organization: { is_owner: true } })
-  const left = await e.ctx.db.query(`select 1 from users where email like 'matteo%' or name = 'Matteo'`)
+  const left = await e.ctx.db.query(`select 1 from users where name = 'Matteo'`)
   expect(left.rowCount).toBe(0)
   await t.fausto.ok('DELETE', '/me')
   await t.sara.ok('DELETE', '/organization/membership')
