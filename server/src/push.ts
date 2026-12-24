@@ -243,7 +243,8 @@ export async function checkReceipts(ctx: Ctx, push: Push) {
 /** Toglie ciò che è scaduto. */
 export async function cleanup(ctx: Ctx) {
   const now = ctx.now()
-  await ctx.db.query('delete from login_codes where created_at < $1', [after(now, -DAY)])
+  await ctx.db.query('delete from access_links where expires_at < $1', [now])
+  await ctx.db.query('delete from connect_codes where expires_at < $1', [now])
   await ctx.db.query('delete from sessions where expires_at < $1', [now])
   await ctx.db.query('delete from invites where expires_at < $1', [now])
   await ctx.db.query('delete from notifications where done_at < $1', [after(now, -30 * DAY)])

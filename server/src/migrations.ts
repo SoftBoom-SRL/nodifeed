@@ -166,4 +166,28 @@ create table oauth_tokens (
 create index on oauth_tokens (family);
 create index on oauth_tokens (user_id);
 `,
+  // Si entra con i link, senza email
+  /* sql */ `
+drop table login_codes;
+alter table users drop column email;
+alter table users add column signup_hash text unique;
+
+create table access_links (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users on delete cascade,
+  created_by uuid not null references users on delete cascade,
+  kind text not null check (kind in ('self', 'owner', 'permanent')),
+  token_hash text not null unique,
+  expires_at timestamptz,
+  unique (user_id, kind)
+);
+create table connect_codes (
+  user_id uuid primary key references users on delete cascade,
+  code_hash text not null unique,
+  expires_at timestamptz not null
+);
+
+delete from oauth_tokens;
+alter table oauth_tokens add column connected_at timestamptz not null;
+`,
 ]

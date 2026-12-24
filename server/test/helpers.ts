@@ -1,11 +1,10 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { createApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import type { Ctx } from '../src/ctx.js'
 import { connect, migrate } from '../src/db.js'
 import type { Decision } from '../src/decisions.js'
-import type { Mail } from '../src/mail.js'
 import { sendDue, type Push, type PushMessage, type Receipt, type Ticket } from '../src/push.js'
 
 const ADMIN = process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@127.0.0.1:5432/postgres'
@@ -21,7 +20,6 @@ export async function setup(env: Record<string, string> = {}) {
 
   // Giovedì 24 dicembre 2026, le 13 in Italia
   const clock = { t: new Date('2026-12-24T12:00:00.000Z').getTime() }
-  const mails: Mail[] = []
   const sent: PushMessage[] = []
   const fake: Push & { reply?: (m: PushMessage[]) => Ticket[]; receiptsBy: Record<string, Receipt> } = {
     receiptsBy: {},
@@ -35,7 +33,7 @@ export async function setup(env: Record<string, string> = {}) {
   const config = loadConfig({ DATABASE_URL: url.href, PUBLIC_URL: URL_BASE, IP_HEADER: 'x-real-ip', ...env })
   const db = connect(url.href)
   await migrate(db)
-  const ctx: Ctx = { config, db, mail: async m => void mails.push(m), now: () => new Date(clock.t), wake: () => {} }
+  const ctx: Ctx = { config, db, now: () => new Date(clock.t), wake: () => {} }
   const app = createApp(ctx)
 
   const call = async (token: string | null, method: string, path: string, body?: unknown) => {
@@ -47,7 +45,6 @@ export async function setup(env: Record<string, string> = {}) {
     const text = await r.text()
     return { status: r.status, body: text ? JSON.parse(text) : null, headers: r.headers }
   }
-  const lastCode = () => /\d{6}/.exec(mails.at(-1)!.subject)![0]
   const client = (token: string, id: string) => {
     const ok = async <T = Decision>(method: string, path: string, body?: unknown): Promise<T> => {
       const r = await call(token, method, path, body)
@@ -61,17 +58,10 @@ export async function setup(env: Record<string, string> = {}) {
       history: async () => (await ok<{ decisions: Decision[] }>('GET', '/decisions/history')).decisions,
     }
   }
-  const login = async (email: string) => {
-    const { body } = await call(null, 'POST', '/auth/code', { email })
-    const r = await call(null, 'POST', '/auth/verify', { login_id: body.login_id, code: lastCode() })
-    if (r.status !== 200) throw new Error(JSON.stringify(r.body))
-    return client(r.body.token, r.body.me.id)
-  }
   const person = async (name: string, invite?: string) => {
-    const p = await login(`${name.toLowerCase().replaceAll(' ', '.')}@example.com`)
-    await p.ok('PATCH', '/me', { name })
-    if (invite) await p.ok('POST', `/invites/${invite}/accept`)
-    else await p.ok('POST', '/organization', { name: 'Softboom' })
+    const r = await call(null, 'POST', '/auth/signup', { request_id: randomUUID(), name, ...(invite ? { invite } : { organization: 'Softboom' }) })
+    if (r.status !== 201) throw new Error(JSON.stringify(r.body))
+    const p = client(r.body.token, r.body.me.id)
     await p.ok('PUT', '/devices', { token: `ExponentPushToken[${name}]`, platform: 'ios' })
     clock.t += 1 // chi entra dopo ha una data diversa
     return p
@@ -83,7 +73,7 @@ export async function setup(env: Record<string, string> = {}) {
     return { matteo, fausto: await person('Fausto', token), sara: await person('Sara', token), invite: token }
   }
   return {
-    ctx, app, call, mails, sent, fake, login, person, team, lastCode,
+    ctx, app, call, sent, fake, client, person, team,
     pass: (ms: number) => { clock.t += ms },
     setClock: (iso: string) => { clock.t = new Date(iso).getTime() },
     /** Manda le notifiche pronte e restituisce solo quelle nuove. */
@@ -96,4 +86,5 @@ export async function setup(env: Record<string, string> = {}) {
     },
   }
 }
+export type Person = Awaited<ReturnType<Awaited<ReturnType<typeof setup>>['person']>>
 export type Env = Awaited<ReturnType<typeof setup>>

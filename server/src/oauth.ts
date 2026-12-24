@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol/server'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
-import { checkCode, normalizeEmail, sendCode } from './auth.js'
+import { useConnectCode } from './auth.js'
 import type { Ctx } from './ctx.js'
 import { tx, type Queryable } from './db.js'
 import { AppError } from './errors.js'
 import type { Limiter } from './limit.js'
-import { codePage, emailPage, messagePage } from './pages.js'
+import { connectPage, messagePage } from './pages.js'
 import { after, DAY, HOUR, MINUTE, newToken, sha256 } from './util.js'
 
 /**
@@ -149,7 +149,7 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
     await ctx.db.query(
       'insert into oauth_requests (id, client_id, redirect_uri, state, challenge, expires_at) values ($1, $2, $3, $4, $5, $6)',
       [id, q.client_id, redirect, r.state, q.code_challenge, after(ctx.now(), 30 * MINUTE)])
-    return c.html(emailPage({ request: id, client: client.name, host: host(redirect) }))
+    return c.html(connectPage({ request: id, client: client.name, host: host(redirect) }))
   })
 
   const form = async (c: Context) => {
@@ -165,31 +165,17 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
   }
   const shown = (r: Request) => ({ request: r.id, client: r.name, host: host(r.redirect_uri) })
 
-  app.post('/email', async c => {
-    limit(`code:${ip(c)}`, 60, HOUR)
-    const f = await form(c)
-    const r = await find(ctx.db, f('request'))
-    const email = z.email().max(254).safeParse(normalizeEmail(f('email')))
-    if (!email.success) return c.html(emailPage({ ...shown(r), error: 'Controlla l’indirizzo email.' }), 400)
-    const { login_id } = await sendCode(ctx, email.data, `Serve per collegare ${r.name} al tuo account ${APP_NAME}.`)
-    return c.html(codePage({ ...shown(r), login: login_id, email: email.data }))
-  })
-
-  // Codice e consenso arrivano insieme: approva solo chi legge quella casella di posta
+  // Il codice viene dall'app, dove la persona ha già fatto accesso: scriverlo qui è il consenso
   app.post('/approve', async c => {
-    limit(`verify:${ip(c)}`, 60, HOUR)
+    limit(`connect:${ip(c)}`, 60, HOUR)
     const f = await form(c)
     const r = await find(ctx.db, f('request'))
-    let email: string
+    let userId: string
     try {
-      email = await checkCode(ctx, f('login'), f('code'))
+      userId = await useConnectCode(ctx, f('code'))
     } catch (e) {
       if (!(e instanceof AppError)) throw e
-      return c.html(codePage({ ...shown(r), login: f('login'), email: f('email'), error: e.message }), 400)
-    }
-    const user = await ctx.db.query<{ id: string }>('select id from users where email = $1 and org_id is not null', [email])
-    if (!user.rows[0]) {
-      return c.html(messagePage(`Prima entra in ${APP_NAME}`, `Questa email non è ancora in un’organizzazione. Apri ${APP_NAME} sul telefono, entra con la stessa email e poi ripeti il collegamento.`), 403)
+      return c.html(connectPage({ ...shown(r), error: e.message }), 400)
     }
     const code = newToken('dlx')
     await tx(ctx.db, async t => {
@@ -198,7 +184,7 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
       await t.query(
         `insert into oauth_codes (hash, client_id, user_id, redirect_uri, challenge, family, expires_at)
          values ($1, $2, $3, $4, $5, $6, $7)`,
-        [sha256(code), r.client_id, user.rows[0]!.id, r.redirect_uri, r.challenge, randomUUID(), after(ctx.now(), 5 * MINUTE)])
+        [sha256(code), r.client_id, userId, r.redirect_uri, r.challenge, randomUUID(), after(ctx.now(), 5 * MINUTE)])
       await t.query('update oauth_clients set used_at = $2 where id = $1', [r.client_id, ctx.now()])
     })
     return c.redirect(back(r, { code }), 303)
@@ -230,13 +216,13 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
 
 const sameResource = (ctx: Ctx, r: string) => r.replace(/\/$/, '') === mcpUrl(ctx)
 
-async function issue(ctx: Ctx, q: Queryable, o: { family: string; client_id: string; user_id: string }) {
+async function issue(ctx: Ctx, q: Queryable, o: { family: string; client_id: string; user_id: string; connected_at: Date }) {
   const [access, refreshToken] = [newToken('dla'), newToken('dlf')]
   const now = ctx.now()
   await q.query(
-    `insert into oauth_tokens (hash, kind, family, client_id, user_id, expires_at)
-     values ($1, 'access', $3, $4, $5, $6), ($2, 'refresh', $3, $4, $5, $7)`,
-    [sha256(access), sha256(refreshToken), o.family, o.client_id, o.user_id, after(now, ACCESS_TTL), after(now, REFRESH_TTL)])
+    `insert into oauth_tokens (hash, kind, family, client_id, user_id, expires_at, connected_at)
+     values ($1, 'access', $3, $4, $5, $6, $8), ($2, 'refresh', $3, $4, $5, $7, $8)`,
+    [sha256(access), sha256(refreshToken), o.family, o.client_id, o.user_id, after(now, ACCESS_TTL), after(now, REFRESH_TTL), o.connected_at])
   return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL / 1000, refresh_token: refreshToken, scope: SCOPE }
 }
 
@@ -261,13 +247,13 @@ async function exchangeCode(ctx: Ctx, f: Form) {
     if (code.expires_at <= ctx.now() || challenge !== code.challenge) return {}
     if (f('redirect_uri') && f('redirect_uri') !== code.redirect_uri) return {}
     await t.query('update oauth_codes set used_at = $2 where hash = $1', [sha256(f('code')), ctx.now()])
-    return { tokens: await issue(ctx, t, code) }
+    return { tokens: await issue(ctx, t, { ...code, connected_at: ctx.now() }) }
   }))
 }
 
 async function refresh(ctx: Ctx, f: Form) {
   return settle(ctx, await tx<Outcome>(ctx.db, async t => {
-    const { rows } = await t.query<{ client_id: string; user_id: string; family: string; expires_at: Date; used_at: Date | null }>(
+    const { rows } = await t.query<{ client_id: string; user_id: string; family: string; connected_at: Date; expires_at: Date; used_at: Date | null }>(
       `select * from oauth_tokens where hash = $1 and kind = 'refresh' for update`, [sha256(f('refresh_token'))])
     const old = rows[0]
     if (!old || old.client_id !== f('client_id') || old.expires_at <= ctx.now()) return {}

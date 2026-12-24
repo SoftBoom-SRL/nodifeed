@@ -4,14 +4,13 @@ import { createApp } from './app.js'
 import { loadConfig } from './config.js'
 import type { Ctx } from './ctx.js'
 import { connect, migrate } from './db.js'
-import { createMailer } from './mail.js'
 import { createPush, startWorker } from './push.js'
 
 const config = loadConfig()
 const db = connect(config.DATABASE_URL)
 await migrate(db)
 
-const ctx: Ctx = { config, db, mail: createMailer(config), now: () => new Date(), wake: () => {} }
+const ctx: Ctx = { config, db, now: () => new Date(), wake: () => {} }
 const worker = startWorker(ctx, createPush(config))
 ctx.wake = worker.wake
 

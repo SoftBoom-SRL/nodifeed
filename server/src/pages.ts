@@ -11,7 +11,7 @@ h1{font-size:26px;line-height:1.2;margin:0 0 12px;text-wrap:balance}
 p{margin:0 0 20px}small{display:block;margin-top:20px;opacity:.75}
 label{display:block;font-weight:600;margin-bottom:6px}
 input{box-sizing:border-box;width:100%;font:inherit;padding:13px 14px;border:1px solid #8a8a8a;border-radius:12px;margin-bottom:14px}
-.code{font-size:26px;letter-spacing:.3em}
+.code{font-size:26px;letter-spacing:.12em}
 button,.button{display:block;box-sizing:border-box;width:100%;font:inherit;font-weight:600;text-align:center;text-decoration:none;padding:14px;border:0;border-radius:999px;background:CanvasText;color:Canvas;cursor:pointer}
 .quiet{background:none;color:inherit;font-weight:400;margin-top:6px;text-decoration:underline}
 .error{color:light-dark(#b3261e,#ffb4ab);font-weight:600}
@@ -26,23 +26,25 @@ const consent = (w: Who) => html`<h1>Collega ${w.client} a ${APP_NAME}</h1>
 ${w.error ? html`<p class="error" role="alert">${w.error}</p>` : ''}`
 const where = (w: Who) => html`<small>Dopo il collegamento torni su <strong>${w.host}</strong>. Se non hai chiesto tu questo collegamento, chiudi la pagina.</small>`
 
-export const emailPage = (w: Who) => page(`Collega ${APP_NAME}`, html`${consent(w)}
-<form method="post" action="/oauth/email"><input type="hidden" name="request" value="${w.request}">
-<label for="email">La tua email in ${APP_NAME}</label><input id="email" name="email" type="email" autocomplete="email" required autofocus>
-<button>Mandami il codice</button></form>${cancel(w.request)}${where(w)}`)
-
-export const codePage = (w: Who & { login: string; email: string }) => page(`Collega ${APP_NAME}`, html`${consent(w)}
-<p>Abbiamo mandato un codice a <strong>${w.email}</strong>.</p>
+export const connectPage = (w: Who) => page(`Collega ${APP_NAME}`, html`${consent(w)}
 <form method="post" action="/oauth/approve"><input type="hidden" name="request" value="${w.request}">
-<input type="hidden" name="login" value="${w.login}"><input type="hidden" name="email" value="${w.email}">
-<label for="code">Codice di 6 cifre</label><input id="code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+<label for="code">Codice dall’app</label><input id="code" class="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" aria-describedby="how" required autofocus>
+<p id="how">Apri ${APP_NAME} sul telefono e tocca “Collega Claude o ChatGPT”.</p>
 <button>Collega</button></form>${cancel(w.request)}${where(w)}`)
 
 export const messagePage = (title: string, text: string) => page(title, html`<h1>${title}</h1><p>${text}</p>`)
 
-export const invitePage = (i: { organization: string; invited_by: string; token: string; server: string; ios?: string; android?: string }) =>
-  page(`Entra in ${i.organization}`, html`<h1>${i.invited_by} ti invita in ${i.organization}</h1>
-<p>${APP_NAME} ti fa arrivare le decisioni che aspettano te.</p>
-<a class="button" href="dlist://invite/${i.token}?server=${encodeURIComponent(i.server)}">Apri in ${APP_NAME}</a>
-${i.ios || i.android ? html`<small>Non hai ancora l’app? Scaricala, poi riapri questo link.
-${i.ios ? html`<br><a href="${i.ios}">App Store</a>` : ''}${i.android ? html`<br><a href="${i.android}">Google Play</a>` : ''}</small>` : ''}`)
+/** Pagina di un link che si apre nell'app: un invito o un rientro. */
+const appLinkPage = (o: { title: string; text: string; path: string; server: string; ios?: string; android?: string }) =>
+  page(o.title, html`<h1>${o.title}</h1><p>${o.text}</p>
+<a class="button" href="dlist://${o.path}?server=${encodeURIComponent(o.server)}">Apri in ${APP_NAME}</a>
+${o.ios || o.android ? html`<small>Non hai ancora l’app? Scaricala, poi riapri questo link.
+${o.ios ? html`<br><a href="${o.ios}">App Store</a>` : ''}${o.android ? html`<br><a href="${o.android}">Google Play</a>` : ''}</small>` : ''}`)
+
+type Link = { token: string; server: string; ios?: string; android?: string }
+export const invitePage = (i: Link & { organization: string; invited_by: string }) => appLinkPage({
+  ...i, title: `${i.invited_by} ti invita in ${i.organization}`, text: `${APP_NAME} ti fa arrivare le decisioni che aspettano te.`, path: `invite/${i.token}`,
+})
+export const accessPage = (i: Link & { name: string }) => appLinkPage({
+  ...i, title: `Rientra come ${i.name}`, text: 'Aprilo dal telefono che vuoi usare. Il link funziona una volta sola: non mandarlo ad altri.', path: `access/${i.token}`,
+})
