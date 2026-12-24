@@ -1,4 +1,4 @@
-import type { Decision, Me, Person } from '@/domain/types';
+import type { Connection, Decision, Me, Person } from '@/domain/types';
 
 export type Session = {
   server: string;
@@ -10,6 +10,7 @@ export type Session = {
 export type HistoryPage = { decisions: Decision[]; next_cursor: string | null };
 export type MePatch = Partial<Pick<Me, 'name' | 'bio' | 'timezone' | 'reminders' | 'reminder_hour'>>;
 export type Invite = { id: string; url: string; expires_at: string };
+export type AccessLink = { url: string; expires_at: string | null };
 
 /** Le chiamate che servono dopo l'ingresso. Le realizzano http.ts e demo.ts. */
 export interface Api {
@@ -23,6 +24,16 @@ export interface Api {
   leaveOrganization(): Promise<void>;
   createInvite(): Promise<Invite>;
   people(): Promise<Person[]>;
+  removePerson(id: string): Promise<void>;
+
+  /** Un link per entrare da un altro telefono: subito, oppure da tenere da parte. */
+  accessLink(permanent: boolean): Promise<AccessLink>;
+  /** Fa rientrare chi ha perso il telefono. Solo per chi ha creato l'organizzazione. */
+  accessLinkFor(personId: string): Promise<AccessLink>;
+
+  connectCode(): Promise<{ code: string; expires_in: number }>;
+  connections(): Promise<Connection[]>;
+  disconnect(id: string): Promise<void>;
 
   todo(): Promise<Decision[]>;
   history(cursor?: string): Promise<HistoryPage>;

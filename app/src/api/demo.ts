@@ -9,7 +9,7 @@ import { ApiError, type Api, type MePatch, type Session } from './types';
  * sul telefono. Chi prova è Fausto.
  */
 
-const KEY = 'demo.v1';
+const KEY = 'demo.v2';
 const MINUTE = 60_000;
 export const demoSession: Session = { server: 'demo', token: 'demo', account: 'fausto' };
 
@@ -43,18 +43,17 @@ function seed(now: number): State {
   const person = (r: Ref, bio: string): Person => ({
     ...r,
     bio,
-    email: `${r.id}@example.com`,
     is_me: r.id === fausto.id,
   });
   return {
     me: {
       id: fausto.id,
-      email: 'fausto@example.com',
       name: fausto.name,
       bio: '',
       timezone: 'Europe/Rome',
       reminders: true,
       reminder_hour: 10,
+      has_permanent_link: false,
       organization: { id: 'demo', name: 'Azienda di esempio', is_owner: false },
     },
     people: [person(fausto, ''), person(matteo, 'Prodotto e clienti.'), person(sara, 'Amministrazione e fornitori.')],
@@ -101,6 +100,9 @@ function view(d: Stored, me: string, now: number): Decision {
   };
 }
 
+const notHere = async (): Promise<never> => {
+  throw new ApiError('not_allowed', 'Con i dati di esempio non si può fare.');
+};
 const closed = () => new ApiError('closed', 'Il minuto è passato: la decisione è chiusa.');
 
 export class DemoApi implements Api {
@@ -146,6 +148,12 @@ export class DemoApi implements Api {
   acceptInvite = this.me;
   createInvite = async () => ({ id: 'demo', url: 'https://example.com/i/esempio', expires_at: '' });
   people = async () => (await this.read()).people;
+  removePerson = notHere;
+  accessLink = notHere;
+  accessLinkFor = notHere;
+  connectCode = notHere;
+  connections = async () => [];
+  disconnect = notHere;
 
   todo = async () =>
     (await this.views())

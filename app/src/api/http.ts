@@ -1,6 +1,6 @@
-import type { Decision, Me, Person } from '@/domain/types';
+import type { Connection, Decision, Me, Person } from '@/domain/types';
 
-import { ApiError, type Api, type HistoryPage, type Invite, type Session } from './types';
+import { ApiError, type Api, type AccessLink, type HistoryPage, type Invite, type Session } from './types';
 
 const TIMEOUT = 15_000;
 const enc = encodeURIComponent;
@@ -51,12 +51,15 @@ async function call<T>(
   }
 }
 
+export type SignUp = { name: string } & ({ invite: string } | { organization: string });
+
 /** Le chiamate pubbliche, prima di avere un token. */
 export const auth = {
-  sendCode: (server: string, email: string) =>
-    call<{ login_id: string; expires_in: number }>(server, 'POST', '/auth/code', { body: { email } }),
-  verify: (server: string, login_id: string, code: string) =>
-    call<{ token: string; me: Me }>(server, 'POST', '/auth/verify', { body: { login_id, code } }),
+  /** Lo stesso request_id non crea una seconda persona, se la prima risposta si è persa. */
+  signUp: (server: string, request_id: string, who: SignUp) =>
+    call<{ token: string; me: Me }>(server, 'POST', '/auth/signup', { body: { request_id, ...who } }),
+  access: (server: string, token: string) =>
+    call<{ token: string; me: Me }>(server, 'POST', '/auth/access', { body: { token } }),
   invite: (server: string, token: string) =>
     call<{ organization: string; invited_by: string }>(server, 'GET', `/invites/${enc(token)}`),
 };
@@ -78,6 +81,14 @@ export class HttpApi implements Api {
   leaveOrganization = () => this.go<void>('DELETE', '/organization/membership');
   createInvite = () => this.go<Invite>('POST', '/invites');
   people = () => this.go<{ people: Person[] }>('GET', '/people').then((r) => r.people);
+  removePerson = (id: string) => this.go<void>('DELETE', `/people/${enc(id)}`);
+
+  accessLink = (permanent: boolean) => this.go<AccessLink>('POST', '/me/access-link', permanent ? { permanent } : {});
+  accessLinkFor = (id: string) => this.go<AccessLink>('POST', `/people/${enc(id)}/access-link`, {});
+
+  connectCode = () => this.go<{ code: string; expires_in: number }>('POST', '/me/connect-code');
+  connections = () => this.go<{ connections: Connection[] }>('GET', '/connections').then((r) => r.connections);
+  disconnect = (id: string) => this.go<void>('DELETE', `/connections/${enc(id)}`);
 
   todo = () => this.go<{ decisions: Decision[] }>('GET', '/decisions/todo').then((r) => r.decisions);
   history = (cursor?: string) =>

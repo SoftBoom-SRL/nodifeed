@@ -88,7 +88,7 @@ const SPOT = 'M50 3C72 4 92 20 96 44C99 64 84 84 62 94C50 100 38 97 26 88C10 77 
 export function Spot({ who, size, color, turn }: { who?: Ref; size: number; color?: string; turn?: number }) {
   const mine = tint(who?.id ?? '');
   return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" style={[s.center, { width: size, height: size }]}>
+    <View aria-hidden style={[s.center, { width: size, height: size }]}>
       <Svg width={size} height={size} viewBox="0 0 100 100" style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${turn ?? mine.turn}deg` }] }]}>
         <Path d={SPOT} fill={color ?? mine.spot} />
       </Svg>

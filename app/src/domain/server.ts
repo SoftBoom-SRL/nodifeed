@@ -1,5 +1,5 @@
 /** Il server ufficiale. Chi installa il proprio lo cambia qui o dall'ingresso. */
-export const DEFAULT_SERVER = (process.env.EXPO_PUBLIC_SERVER_URL ?? '').replace(/\/+$/, '');
+export const DEFAULT_SERVER = (process.env.EXPO_PUBLIC_SERVER_URL ?? 'https://nodifeed.up.railway.app').replace(/\/+$/, '');
 
 /** "dlist.azienda.it/" diventa "https://dlist.azienda.it". null se non è un indirizzo. */
 export function parseServer(text: string): string | null {
@@ -14,20 +14,25 @@ export function parseServer(text: string): string | null {
   return `${local ? (m[1]?.toLowerCase() ?? 'http') : 'https'}://${host}`;
 }
 
-export type InviteLink = { token: string; server?: string };
+/** invite: si entra in un'organizzazione. access: si rientra come la persona di prima. */
+export type EntryLink = { kind: 'invite' | 'access'; token: string; server?: string };
 
-/** Legge un invito incollato: il link https del server o quello che apre l'app. */
-export function parseInvite(text: string): InviteLink | null {
+/** Legge un link incollato: quello https del server o quello che apre l'app. */
+export function parseLink(text: string): EntryLink | null {
   const t = text.trim();
-  const web = /^(https?:\/\/[^/\s]+)\/i\/([\w-]+)/i.exec(t);
+  const web = /^(https?:\/\/[^/\s]+)\/([ia])\/([\w-]+)/i.exec(t);
   if (web) {
     const server = parseServer(web[1]);
-    return server ? { token: web[2], server } : null;
+    return server ? { kind: web[2].toLowerCase() === 'i' ? 'invite' : 'access', token: web[3], server } : null;
   }
-  const app = /^dlist:\/\/\/?invite\/([\w-]+)(?:\?(.*))?$/i.exec(t);
+  const app = /^dlist:\/\/\/?(invite|access)\/([\w-]+)(?:\?(.*))?$/i.exec(t);
   if (app) {
-    const raw = /(?:^|&)server=([^&]+)/.exec(app[2] ?? '')?.[1];
-    return { token: app[1], server: (raw && parseServer(decodeURIComponent(raw))) || undefined };
+    const raw = /(?:^|&)server=([^&]+)/.exec(app[3] ?? '')?.[1];
+    return {
+      kind: app[1].toLowerCase() as EntryLink['kind'],
+      token: app[2],
+      server: (raw && parseServer(decodeURIComponent(raw))) || undefined,
+    };
   }
   return null;
 }

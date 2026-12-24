@@ -1,4 +1,4 @@
-import { parseInvite, parseServer } from '@/domain/server';
+import { parseLink, parseServer } from '@/domain/server';
 import type { Decision } from '@/domain/types';
 import { clock, dayLabel, fromLine, initials, pathLine } from '@/ui/strings';
 
@@ -35,9 +35,10 @@ test('indirizzo del server: in chiaro solo sulla rete locale', () => {
   expect(parseServer('ciao')).toBeNull();
 });
 
-test('link di invito', () => {
-  expect(parseInvite('https://dlist.azienda.it/i/ab_C-1')).toEqual({ token: 'ab_C-1', server: 'https://dlist.azienda.it' });
-  expect(parseInvite('dlist://invite/abc')).toEqual({ token: 'abc', server: undefined });
-  expect(parseInvite('dlist://invite/abc?server=https%3A%2F%2Fx.it')).toEqual({ token: 'abc', server: 'https://x.it' });
-  expect(parseInvite('https://example.com')).toBeNull();
+test('link di invito e di rientro', () => {
+  expect(parseLink('https://dlist.azienda.it/i/ab_C-1')).toEqual({ kind: 'invite', token: 'ab_C-1', server: 'https://dlist.azienda.it' });
+  expect(parseLink(' https://dlist.azienda.it/a/xy ')).toEqual({ kind: 'access', token: 'xy', server: 'https://dlist.azienda.it' });
+  expect(parseLink('dlist://invite/abc')).toEqual({ kind: 'invite', token: 'abc', server: undefined });
+  expect(parseLink('dlist://access/abc?server=https%3A%2F%2Fx.it')).toEqual({ kind: 'access', token: 'abc', server: 'https://x.it' });
+  expect(parseLink('https://example.com')).toBeNull();
 });

@@ -4,16 +4,20 @@ export type Ref = { id: string; name: string };
 
 export type Me = {
   id: string;
-  email: string;
-  name: string | null;
+  name: string;
   bio: string;
   timezone: string;
   reminders: boolean;
   reminder_hour: number;
+  /** Se ha messo da parte un link per rientrare senza l'aiuto di nessuno. */
+  has_permanent_link: boolean;
   organization: null | { id: string; name: string; is_owner: boolean };
 };
 
-export type Person = { id: string; name: string; bio: string; email: string; is_me: boolean };
+export type Person = { id: string; name: string; bio: string; is_me: boolean };
+
+/** Un programma, come Claude, che può mandare richieste a nome di questa persona. */
+export type Connection = { id: string; name: string; connected_at: string };
 
 export type Action =
   | 'answer'

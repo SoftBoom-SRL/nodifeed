@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api';
 import { Button, Field, IconButton, Sheet, Spot, T } from '@/components/base';
+import { ConnectSheet, PeopleSheet } from '@/components/access';
 import { APP_NAME } from '@/domain/brand';
 import { sendDemoNotification } from '@/notifications';
 import { useStore } from '@/state/hooks';
@@ -23,6 +24,7 @@ export default function Profile() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [open, setOpen] = useState<'connect' | 'people' | null>(null);
   const inside = !!me?.organization;
 
   useEffect(() => {
@@ -46,6 +48,13 @@ export default function Profile() {
     run('invite', async () => {
       const { url } = await store.client.createInvite();
       await Share.share({ message: `Entra in ${me.organization!.name} su ${APP_NAME}: ${url}` });
+    });
+
+  const link = (permanent: boolean) =>
+    run(permanent ? 'permanent' : 'phone', async () => {
+      const { url } = await store.client.accessLink(permanent);
+      await Share.share({ message: url });
+      if (permanent) await store.refresh();
     });
 
   return (
@@ -117,10 +126,33 @@ export default function Profile() {
               }
             />
           ) : (
-            <Button title="Invita un collega" kind="soft" busy={busy === 'invite'} onPress={() => void invite()} />
+            <>
+              {me.organization.is_owner && !me.has_permanent_link && (
+                <View style={[s.tip, { backgroundColor: t.fill }]}>
+                  <T v="bold">Metti da parte il tuo link di rientro</T>
+                  <T v="small">Se perdi il telefono è l’unico modo per rientrare: nessun altro può farlo per te. Conservalo dove tieni le password.</T>
+                  <Button title="Salva il link" busy={busy === 'permanent'} onPress={() => void link(true)} />
+                </View>
+              )}
+              <Button title="Invita un collega" busy={busy === 'invite'} onPress={() => void invite()} />
+              <Button title="Collega Claude o ChatGPT" kind="soft" onPress={() => setOpen('connect')} />
+              {me.organization.is_owner && <Button title="Persone" kind="soft" onPress={() => setOpen('people')} />}
+              <Button title="Aggiungi un altro telefono" kind="soft" busy={busy === 'phone'} onPress={() => void link(false)} />
+            </>
           )}
           <View style={{ marginTop: 12 }}>
-            <Button title={demo ? 'Esci dalla prova' : 'Esci da questo telefono'} kind="text" busy={busy === 'out'} onPress={() => void run('out', () => store.logout())} />
+            <Button title={demo ? 'Esci dalla prova' : 'Esci da questo telefono'} kind="text" busy={busy === 'out'} onPress={() =>
+                demo
+                  ? void run('out', () => store.logout())
+                  : setAsk({
+                      title: 'Uscire da questo telefono?',
+                      text: me.organization!.is_owner
+                        ? 'Per rientrare ti servirà il tuo link di rientro. Se non l’hai salvato, fallo prima di uscire.'
+                        : 'Per rientrare ti servirà un link da chi ha creato l’azienda.',
+                      button: 'Esci',
+                      run: () => store.logout(),
+                    })
+              } />
             {!demo && (
               <>
                 <Button
@@ -148,6 +180,8 @@ export default function Profile() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {open === 'connect' && <ConnectSheet onClose={() => setOpen(null)} />}
+      {open === 'people' && <PeopleSheet onClose={() => setOpen(null)} />}
       {ask && (
         <Sheet title={ask.title} onClose={() => setAsk(null)}>
           <T>{ask.text}</T>
@@ -163,5 +197,6 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 14 },
   page: { padding: 20, gap: 18, width: '100%', maxWidth: 560, alignSelf: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  tip: { borderRadius: 24, padding: 18, gap: 10 },
   hour: { minHeight: 50, paddingHorizontal: 18, borderRadius: 25, justifyContent: 'center' },
 });

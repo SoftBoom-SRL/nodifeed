@@ -6,8 +6,9 @@ import { ApiError } from '@/api';
 import { demoSession } from '@/api/demo';
 import { auth } from '@/api/http';
 import { APP_NAME } from '@/domain/brand';
-import { DEFAULT_SERVER, parseInvite, parseServer } from '@/domain/server';
+import { DEFAULT_SERVER, parseLink, parseServer, type EntryLink } from '@/domain/server';
 import { useStore } from '@/state/hooks';
+import { enterAgain, signUp } from '@/state/signup';
 import { store } from '@/state/store';
 import { ON_TINT, tint, useTheme } from '@/ui/theme';
 
@@ -38,10 +39,9 @@ function useStep() {
 
 /** Dal primo avvio all'organizzazione: una domanda per volta, come nel resto dell'app. */
 export function Entry() {
-  const { status, me, consent, notice } = useStore((s) => s);
+  const { status, me, consent, notice, link } = useStore((s) => s);
   if (status === 'loading') return <Page>{null}</Page>;
-  if (status === 'out') return <SignIn />;
-  if (!me) {
+  if (status === 'in' && !me) {
     return (
       <Page>
         {notice ? (
@@ -56,9 +56,8 @@ export function Entry() {
       </Page>
     );
   }
-  if (!me.name) return <Name />;
-  if (!consent) return <Consent />;
-  return <Organization />;
+  if (me && !consent) return <Consent />;
+  return link ? <WithLink key={link.token} link={link} /> : <Welcome />;
 }
 
 function Page({ title, text, error, children }: { title?: string; text?: string; error?: string | null; children: ReactNode }) {
@@ -88,148 +87,136 @@ function Page({ title, text, error, children }: { title?: string; text?: string;
   );
 }
 
-function SignIn() {
-  const invite = useStore((s) => s.invite);
+const dropLink = () => store.set({ link: null });
+
+/** Senza un link: si incolla, oppure si crea l'azienda. */
+function Welcome() {
+  const me = useStore((s) => s.me);
   const notice = useStore((s) => s.notice);
-  const [server, setServer] = useState(DEFAULT_SERVER);
-  const [editServer, setEditServer] = useState(!DEFAULT_SERVER && !invite?.server);
-  const [email, setEmail] = useState('');
-  const [login, setLogin] = useState<{ id: string; server: string } | null>(null);
-  const [code, setCode] = useState('');
-  const [info, setInfo] = useState<{ organization: string; invited_by: string } | null>(null);
-  const { busy, error, setError, run } = useStep();
-  const target = invite?.server ?? parseServer(server);
-  const [trusted, setTrusted] = useState<string | null>(null);
-  // Chiunque può creare un link: prima di scrivere l'email si deve vedere a chi la si manda
-  const unknown = !!invite?.server && invite.server !== DEFAULT_SERVER && invite.server !== trusted;
-
-  useEffect(() => {
-    if (!invite || !target || unknown) return;
-    let on = true;
-    // Se non si riesce a leggerlo adesso, l'errore vero arriva al momento di entrare
-    auth.invite(target, invite.token).then(
-      (x) => on && setInfo(x),
-      () => {},
-    );
-    return () => {
-      on = false;
-    };
-  }, [invite, target, unknown]);
-
-  const send = () =>
-    run(async () => {
-      if (!target) return setError('Scrivi l’indirizzo del server della tua azienda.');
-      if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Controlla l’indirizzo email.');
-      const { login_id } = await auth.sendCode(target, email.trim());
-      setCode('');
-      setLogin({ id: login_id, server: target });
-    });
-
-  const verify = (value: string) =>
-    run(async () => {
-      const { token, me } = await auth.verify(login!.server, login!.id, value);
-      await store.signIn({ server: login!.server, token, account: me.id }, me);
-    });
-
-  if (unknown) {
-    return (
-      <Page
-        title="Conosci questo indirizzo?"
-        text="L’invito non passa dal server ufficiale. Chi lo gestisce vedrà la tua email e le tue decisioni: continua solo se è della tua azienda."
-      >
-        <T v="heading" accessibilityRole="none" selectable>
-          {invite!.server}
-        </T>
-        <Button title="Lo conosco, continua" onPress={() => setTrusted(invite!.server!)} />
-        <Button title="Non usare questo invito" kind="soft" onPress={() => store.set({ invite: null })} />
-      </Page>
-    );
-  }
-  if (login) {
-    return (
-      <Page title="Scrivi il codice" text={`L’abbiamo mandato a ${email.trim()}. Vale dieci minuti.`} error={error}>
-        <Field
-          label="Codice di 6 cifre"
-          value={code}
-          onChangeText={(x) => {
-            const digits = x.replace(/\D/g, '').slice(0, 6);
-            setCode(digits);
-            if (digits.length === 6) void verify(digits);
-          }}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          autoFocus
-          style={s.code}
-        />
-        <Button title="Entra" busy={busy} disabled={code.length < 6} onPress={() => void verify(code)} />
-        <Button title="Manda un altro codice" kind="soft" disabled={busy} onPress={() => void send()} />
-        <Button
-          title="Cambia email"
-          kind="text"
-          onPress={() => {
-            setLogin(null);
-            setError(null);
-          }}
-        />
-      </Page>
-    );
-  }
-
+  const [text, setText] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (creating) return <Create onBack={() => setCreating(false)} />;
   return (
     <Page
-      title={info ? `${info.invited_by} ti invita in ${info.organization}` : 'Ogni decisione a chi deve prenderla'}
-      text="Entra con la tua email: ti mandiamo un codice, senza password."
+      title="Ogni decisione a chi deve prenderla"
+      text="Per entrare apri il link che ti ha mandato un collega, oppure incollalo qui."
       error={error ?? notice}
     >
-      <Field
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        textContentType="emailAddress"
-        autoComplete="email"
-        autoCapitalize="none"
-        autoCorrect={false}
-        onSubmitEditing={() => void send()}
+      <Field label="Link di invito" value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+      <Button
+        title="Continua"
+        disabled={!text.trim()}
+        onPress={() => {
+          const link = parseLink(text);
+          setError(link ? null : 'Questo non sembra un link di invito.');
+          if (link) store.set({ link });
+        }}
       />
-      {editServer && !invite?.server && (
-        <Field
-          label="Server"
-          hint="L’indirizzo del server della tua azienda."
-          value={server}
-          onChangeText={setServer}
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="nodifeed.azienda.it"
-        />
+      <Button title="Crea la tua azienda" kind="soft" onPress={() => setCreating(true)} />
+      {me ? (
+        <Button title="Esci" kind="text" onPress={() => void store.logout()} />
+      ) : (
+        <Button title="Prova con dati di esempio" kind="text" onPress={() => void store.signIn(demoSession)} />
       )}
-      <Button title="Continua" busy={busy} onPress={() => void send()} />
-      <Button title="Prova con dati di esempio" kind="soft" disabled={busy} onPress={() => void store.signIn(demoSession)} />
-      {!editServer && !invite?.server && <Button title="La mia azienda ha un suo server" kind="text" onPress={() => setEditServer(true)} />}
     </Page>
   );
 }
 
-function Name() {
+function NameField(props: { value: string; onChangeText: (x: string) => void; autoFocus?: boolean }) {
+  return <Field label="Il tuo nome" hint="I colleghi lo usano per mandarti una decisione." maxLength={60} autoComplete="name" textContentType="name" {...props} />;
+}
+
+function Create({ onBack }: { onBack: () => void }) {
+  const me = useStore((s) => s.me);
+  const [organization, setOrganization] = useState('');
   const [name, setName] = useState('');
-  const { busy, error, run } = useStep();
-  const save = () =>
-    run(() => store.updateMe((api) => api.updateMe({ name: name.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })));
+  const [server, setServer] = useState<string | null>(DEFAULT_SERVER ? null : '');
+  const { busy, error, setError, run } = useStep();
+  const create = () =>
+    run(async () => {
+      if (me) return store.updateMe((api) => api.createOrganization(organization.trim()));
+      const target = server === null ? DEFAULT_SERVER : parseServer(server);
+      if (!target) return setError('Controlla l’indirizzo del server.');
+      await signUp(target, { name: name.trim(), organization: organization.trim() });
+    });
   return (
-    <Page title="Come ti chiami?" text="È il nome che i colleghi usano per mandarti una decisione." error={error}>
-      <Field
-        label="Nome"
-        value={name}
-        onChangeText={setName}
-        maxLength={60}
-        autoFocus
-        autoComplete="name"
-        textContentType="name"
-        onSubmitEditing={() => name.trim() && void save()}
-      />
-      <Button title="Continua" busy={busy} disabled={!name.trim()} onPress={() => void save()} />
+    <Page title="Crea la tua azienda" error={error}>
+      <Field label="Nome dell’azienda" value={organization} onChangeText={setOrganization} maxLength={60} autoFocus />
+      {!me && <NameField value={name} onChangeText={setName} />}
+      {!me && server !== null && (
+        <Field label="Server" hint="Per chi installa Nodifeed su un server proprio." value={server} onChangeText={setServer} keyboardType="url" autoCapitalize="none" autoCorrect={false} />
+      )}
+      <Button title="Crea" busy={busy} disabled={!organization.trim() || (!me && !name.trim())} onPress={() => void create()} />
+      <Button title="Indietro" kind="soft" disabled={busy} onPress={onBack} />
+      {!me && server === null && <Button title="Uso un server mio" kind="text" onPress={() => setServer('')} />}
+    </Page>
+  );
+}
+
+function WithLink({ link }: { link: EntryLink }) {
+  const session = useStore((s) => s.session);
+  const [trusted, setTrusted] = useState(false);
+  const server = link.server ?? session?.server ?? DEFAULT_SERVER;
+  if (session && server !== session.server) {
+    return (
+      <Page title="Questo invito è di un altro server" text="Per usarlo esci e apri di nuovo il link.">
+        <Button title="Esci" onPress={() => void store.logout()} />
+        <Button title="Non usare questo invito" kind="soft" onPress={dropLink} />
+      </Page>
+    );
+  }
+  // Chiunque può creare un link: prima di scrivere il nome si deve vedere a chi lo si manda
+  if (!session && !trusted && server !== DEFAULT_SERVER) {
+    return (
+      <Page
+        title="Conosci questo indirizzo?"
+        text="Il link non passa dal server ufficiale. Chi lo gestisce vedrà il tuo nome e le tue decisioni: continua solo se è della tua azienda."
+      >
+        <T v="heading" accessibilityRole="none" selectable>{server}</T>
+        <Button title="Lo conosco, continua" onPress={() => setTrusted(true)} />
+        <Button title="Non usare questo link" kind="soft" onPress={dropLink} />
+      </Page>
+    );
+  }
+  return link.kind === 'access' ? <Return server={server} token={link.token} /> : <Join server={server} token={link.token} />;
+}
+
+function Return({ server, token }: { server: string; token: string }) {
+  const { busy, error, run } = useStep();
+  return (
+    <Page title="Bentornato" text="Con questo link rientri con il tuo nome e il tuo storico. Si usa una volta sola." error={error}>
+      <Button title="Rientra" busy={busy} onPress={() => void run(() => enterAgain(server, token))} />
+      <Button title="Non usare questo link" kind="text" disabled={busy} onPress={dropLink} />
+    </Page>
+  );
+}
+
+function Join({ server, token }: { server: string; token: string }) {
+  const me = useStore((s) => s.me);
+  const [name, setName] = useState('');
+  const [info, setInfo] = useState<{ organization: string; invited_by: string } | null>(null);
+  const { busy, error, setError, run } = useStep();
+
+  useEffect(() => {
+    let on = true;
+    auth.invite(server, token).then((x) => on && setInfo(x), (e) => on && setError(messageOf(e)));
+    return () => {
+      on = false;
+    };
+  }, [server, token, setError]);
+
+  const join = () =>
+    run(async () => {
+      if (!me) return signUp(server, { name: name.trim(), invite: token });
+      await store.updateMe((api) => api.acceptInvite(token));
+      dropLink();
+    });
+  return (
+    <Page title={info ? `${info.invited_by} ti invita in ${info.organization}` : 'Hai un invito'} error={error}>
+      {!me && <NameField value={name} onChangeText={setName} />}
+      <Button title="Entra" busy={busy} disabled={!me && !name.trim()} onPress={() => void join()} />
+      <Button title="Non usare questo invito" kind="text" disabled={busy} onPress={dropLink} />
     </Page>
   );
 }
@@ -248,109 +235,10 @@ function Consent() {
   );
 }
 
-function Organization() {
-  const invite = useStore((s) => s.invite);
-  const session = useStore((s) => s.session)!;
-  const [link, setLink] = useState('');
-  const [name, setName] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [info, setInfo] = useState<{ organization: string; invited_by: string } | null>(null);
-  const { busy, error, setError, run } = useStep();
-  const elsewhere = !!invite?.server && invite.server !== session.server;
-
-  useEffect(() => {
-    if (!invite || elsewhere) return;
-    let on = true;
-    auth.invite(session.server, invite.token).then(
-      (x) => on && setInfo(x),
-      (e) => on && setError(messageOf(e)),
-    );
-    return () => {
-      on = false;
-    };
-  }, [invite, elsewhere, session.server, setError]);
-
-  const accept = (token: string) =>
-    run(async () => {
-      await store.updateMe((api) => api.acceptInvite(token));
-      store.set({ invite: null });
-    });
-
-  if (invite) {
-    return (
-      <Page
-        title={info ? `${info.invited_by} ti invita in ${info.organization}` : 'Hai un invito'}
-        text={elsewhere ? 'Questo invito è di un altro server. Esci e aprilo di nuovo per entrare lì.' : undefined}
-        error={error}
-      >
-        {!elsewhere && <Button title="Entra" busy={busy} onPress={() => void accept(invite.token)} />}
-        <Button
-          title="Non usare questo invito"
-          kind="text"
-          onPress={() => {
-            setError(null);
-            store.set({ invite: null });
-          }}
-        />
-        {elsewhere && <Button title="Esci" kind="soft" onPress={() => void store.logout()} />}
-      </Page>
-    );
-  }
-  if (creating) {
-    return (
-      <Page title="Come si chiama la tua azienda?" error={error}>
-        <Field label="Nome dell’azienda" value={name} onChangeText={setName} maxLength={60} autoFocus />
-        <Button
-          title="Crea"
-          busy={busy}
-          disabled={!name.trim()}
-          onPress={() => void run(() => store.updateMe((api) => api.createOrganization(name.trim())))}
-        />
-        <Button
-          title="Ho un invito"
-          kind="text"
-          onPress={() => {
-            setCreating(false);
-            setError(null);
-          }}
-        />
-      </Page>
-    );
-  }
-  return (
-    <Page
-      title="Entra nella tua azienda"
-      text="Apri il link di invito che ti ha mandato un collega, oppure incollalo qui."
-      error={error}
-    >
-      <Field label="Link di invito" value={link} onChangeText={setLink} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-      <Button
-        title="Continua"
-        disabled={!link.trim()}
-        onPress={() => {
-          const parsed = parseInvite(link);
-          setError(parsed ? null : 'Questo non sembra un link di invito.');
-          if (parsed) store.set({ invite: parsed });
-        }}
-      />
-      <Button
-        title="La mia azienda non c’è ancora"
-        kind="soft"
-        onPress={() => {
-          setCreating(true);
-          setError(null);
-        }}
-      />
-      <Button title="Esci" kind="text" onPress={() => void store.logout()} />
-    </Page>
-  );
-}
-
 const s = StyleSheet.create({
   page: { flexGrow: 1, justifyContent: 'center', padding: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
   card: { borderRadius: 32, overflow: 'hidden' },
   head: { minHeight: 210, justifyContent: 'flex-end', padding: 22, overflow: 'hidden' },
   spot: { position: 'absolute', right: -40, top: -60 },
   body: { padding: 22, gap: 14 },
-  code: { fontSize: 28, letterSpacing: 8, textAlign: 'center', fontVariant: ['tabular-nums'] },
 });
