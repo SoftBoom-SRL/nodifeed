@@ -1,0 +1,49 @@
+name: Pubblica
+
+# Solo a mano e solo da main: manda l'app sui telefoni di chi la prova
+on:
+  workflow_dispatch:
+    inputs:
+      cosa:
+        description: Aggiornamento per chi ha già l'app, o nuova versione su TestFlight
+        type: choice
+        options: [aggiornamento, testflight]
+        default: aggiornamento
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pubblica
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: app
+
+env:
+  # Expo rifiuta gli hash SHA-256 di questo repository
+  EAS_NO_VCS: 1
+
+jobs:
+  pubblica:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - name: Aggiornamento
+        if: inputs.cosa == 'aggiornamento'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@28.5.0 update --channel production --environment production --message "$(git log -1 --format=%s)" --non-interactive
+      - name: TestFlight
+        if: inputs.cosa == 'testflight'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@28.5.0 build -p ios --profile production --auto-submit --non-interactive

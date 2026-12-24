@@ -47,6 +47,13 @@ L'id del progetto Expo sta in `app.json` e quello di App Store Connect in `eas.j
 
 Usa `npm run testflight` e non `eas build`: questo repository ha gli hash SHA-256 e Expo li rifiuta (`"gitCommitHash" length must be 40 characters long`). Lo script lancia eas-cli senza git. Per gli altri comandi: `npm run eas -- credentials -p ios`.
 
+## Pubblicare da GitHub
+
+Il workflow **Pubblica** fa partire tutto senza un computer. Serve il segreto `EXPO_TOKEN` nel repository, con un token creato su [expo.dev](https://expo.dev/settings/access-tokens).
+
+- `aggiornamento`: manda le modifiche al codice JavaScript a chi ha già l'app con la stessa `version`. L'app le scarica all'apertura e le usa da quella successiva.
+- `testflight`: compila una nuova versione per iPhone e la manda su TestFlight. Serve quando cambiano dipendenze native, plugin o `modules/`: in quel caso aumenta prima `version` in `app.config.ts`.
+
 ## Licenza
 
 [Mozilla Public License 2.0](LICENSE)
