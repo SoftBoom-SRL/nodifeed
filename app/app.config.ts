@@ -1,4 +1,4 @@
-import type { ExpoConfig } from 'expo/config';
+import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 import brand from './brand.json';
 
@@ -8,11 +8,11 @@ import brand from './brand.json';
  */
 const APP_ID = 'it.softboom.nodifeed';
 
-const projectId = process.env.EAS_PROJECT_ID;
-
-const config: ExpoConfig = {
+// In app.json scrive eas-cli: l'id del progetto Expo e l'account che lo possiede
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
   name: brand.name,
-  slug: 'd-list',
+  slug: 'nodifeed',
   version: '0.1.0',
   scheme: 'dlist',
   orientation: 'portrait',
@@ -57,7 +57,4 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: { typedRoutes: true, reactCompiler: true },
-  extra: projectId ? { eas: { projectId } } : {},
-};
-
-export default config;
+});

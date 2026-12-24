@@ -19,7 +19,7 @@ public class AnswerTimeSubscriber: ExpoAppDelegateSubscriber, NotificationDelega
     return true
   }
 
-  public func didReceive(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) -> Bool {
+  nonisolated public func didReceive(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) -> Bool {
     if response.actionIdentifier != UNNotificationDefaultActionIdentifier {
       DispatchQueue.main.async { Self.keepAwake() }
     }
@@ -27,7 +27,7 @@ public class AnswerTimeSubscriber: ExpoAppDelegateSubscriber, NotificationDelega
     return false
   }
 
-  private static func keepAwake() {
+  @MainActor private static func keepAwake() {
     var task = UIBackgroundTaskIdentifier.invalid
     let end = {
       guard task != .invalid else { return }
