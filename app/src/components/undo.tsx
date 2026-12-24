@@ -21,23 +21,24 @@ export function UndoControls({ d, color, onEdit, line }: { d: Item; color: strin
   };
   return (
     <View style={s.row}>
-      <T v="medium" color={color} numberOfLines={2} style={line ? { flex: 1 } : undefined}>
-        {line ? `${undoLine(d)} ` : ''}
-        <T v="small" color={color} accessibilityLabel="Tempo rimasto" style={s.time}>{clock(d.undoAt - now)}</T>
-      </T>
+      <View style={line ? { flex: 1 } : { paddingRight: 6 }}>
+        {line && <T v="bold" color={color} numberOfLines={1}>{undoLine(d)}</T>}
+        <T v="small" color={color} accessibilityLabel="Tempo rimasto" style={s.time}>{`${line ? 'Ancora ' : ''}${clock(d.undoAt - now)}`}</T>
+      </View>
       {what === 'answer' && <Small title="Modifica" color={color} onPress={() => onEdit(d)} disabled={busy} />}
       <Small title="Annulla" color={color} onPress={() => void undo()} disabled={busy} />
     </View>
   );
 }
 
+/** L'ultima scelta, finché si può annullare, mentre si guarda già la prossima. */
 export function UndoBar({ d, onEdit }: { d: Item; onEdit: (d: Item) => void }) {
   const t = useTheme();
   const now = useNow(d.undoAt);
   if (now >= d.undoAt) return null;
   return (
     <View accessibilityLiveRegion="polite" style={[s.bar, { backgroundColor: t.ink }]}>
-      <UndoControls d={d} color={t.bg} onEdit={onEdit} line />
+      <UndoControls d={d} color={t.card} onEdit={onEdit} line />
     </View>
   );
 }
@@ -51,9 +52,9 @@ export function Small({ title, color, onPress, disabled }: { title: string; colo
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  bar: { marginHorizontal: 14, marginBottom: 8, paddingLeft: 16, paddingRight: 6, borderRadius: 16 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  bar: { marginHorizontal: 14, marginBottom: 10, paddingLeft: 20, paddingRight: 10, paddingVertical: 6, borderRadius: 24 },
   time: { fontVariant: ['tabular-nums'] },
-  small: { minHeight: 48, paddingHorizontal: 10, justifyContent: 'center' },
+  small: { minHeight: 48, paddingHorizontal: 9, justifyContent: 'center' },
   underline: { textDecorationLine: 'underline', fontSize: 15 },
 });

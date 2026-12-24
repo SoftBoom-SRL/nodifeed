@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar, Button, T } from '@/components/base';
+import { Button, Icon, icons, T } from '@/components/base';
 import { DecisionCard } from '@/components/decision-card';
 import { Entry } from '@/components/entry';
 import { History } from '@/components/history';
@@ -38,15 +38,8 @@ function Home() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
-      <View style={s.tabs}>
-        <Tab title="Decisioni" on={tab === 'todo'} count={todo.length} onPress={() => store.set({ tab: 'todo' })} />
-        <Tab title="Storico" on={tab === 'history'} onPress={() => store.set({ tab: 'history' })} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Il tuo profilo" hitSlop={6} onPress={() => router.push('/profile')} style={{ marginLeft: 'auto' }}>
-          <Avatar who={{ id: me!.id, name: me!.name! }} size={36} />
-        </Pressable>
-      </View>
       {notice && (
-        <View accessibilityLiveRegion="assertive" style={[s.notice, { backgroundColor: t.fill }]}>
+        <View accessibilityLiveRegion="assertive" style={[s.notice, { backgroundColor: t.card }]}>
           <T v="small">{notice}</T>
         </View>
       )}
@@ -77,6 +70,11 @@ function Home() {
           ) : null}
         </View>
       )}
+      <View accessibilityRole="tablist" style={s.tabs}>
+        <Tab icon="deck" title="Decisioni" on={tab === 'todo'} count={todo.length} onPress={() => store.set({ tab: 'todo' })} />
+        <Tab icon="history" title="Storico" on={tab === 'history'} onPress={() => store.set({ tab: 'history' })} />
+        <Tab icon="me" title="Profilo" on={false} onPress={() => router.push('/profile')} />
+      </View>
       {passed && (
         <PassSheet
           key={`pass-${passed.id}`}
@@ -92,8 +90,9 @@ function Home() {
   );
 }
 
-function Tab({ title, on, count, onPress }: { title: string; on: boolean; count?: number; onPress: () => void }) {
+function Tab({ icon, title, on, count, onPress }: { icon: keyof typeof icons; title: string; on: boolean; count?: number; onPress: () => void }) {
   const t = useTheme();
+  const color = on ? t.ink : t.soft;
   return (
     <Pressable
       accessibilityRole="tab"
@@ -102,16 +101,17 @@ function Tab({ title, on, count, onPress }: { title: string; on: boolean; count?
       onPress={onPress}
       style={s.tab}
     >
-      <T v="heading" color={on ? t.ink : t.soft} style={{ fontSize: 23, borderBottomWidth: 3, borderColor: on ? t.ink : 'transparent' }}>{title}</T>
+      <Icon name={icon} color={color} width={on ? 2.5 : 1.8} />
+      <T v={on ? 'bold' : 'medium'} color={color} maxFontSizeMultiplier={1.3} style={{ fontSize: 13, lineHeight: 17 }}>{title}</T>
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', alignItems: 'center', gap: 22, paddingHorizontal: 20, minHeight: 60 },
-  tab: { minHeight: 48, justifyContent: 'center' },
-  notice: { marginHorizontal: 14, marginBottom: 8, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16 },
-  deck: { flex: 1, paddingHorizontal: 14, paddingBottom: 14 },
+  tabs: { flexDirection: 'row', paddingHorizontal: 20, paddingTop: 4, paddingBottom: 4 },
+  tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  notice: { marginHorizontal: 14, marginBottom: 8, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22 },
+  deck: { flex: 1, paddingHorizontal: 14, paddingTop: 8 },
   empty: { flex: 1, justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
   center: { textAlign: 'center' },
 });
