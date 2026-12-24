@@ -1,0 +1,29 @@
+# Server Nodifeed con il suo database, per chi lo installa da sé o lo prova in locale.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: dlist
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dlist}
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -U postgres -d dlist
+      interval: 3s
+      retries: 20
+  server:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD:-dlist}@db:5432/dlist
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      IP_HEADER: ${IP_HEADER:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_URL: ${SMTP_URL:-}
+      PUSH: ${PUSH:-log}
+      PUSH_SHOW_CONTENT: ${PUSH_SHOW_CONTENT:-yes}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+    ports: ["3000:3000"]
+    restart: unless-stopped
+volumes:
+  data:
