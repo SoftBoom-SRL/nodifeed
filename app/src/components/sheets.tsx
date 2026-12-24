@@ -6,7 +6,7 @@ import { store, type Item } from '@/state/store';
 import { clock } from '@/ui/strings';
 import { useTheme } from '@/ui/theme';
 
-import { Avatar, Button, Field, Sheet, T } from './base';
+import { Button, Field, Sheet, Spot, T } from './base';
 
 const REASON_MAX = 200;
 
@@ -39,7 +39,7 @@ export function PassSheet({ d, onClose }: { d: Item; onClose: () => void }) {
             onPress={() => void pass(p.id)}
             style={({ pressed }) => [s.person, { opacity: pressed || (sending && sending !== p.id) ? 0.5 : 1 }]}
           >
-            <Avatar who={p} size={52} />
+            <Spot who={p} size={52} />
             <View style={{ flex: 1 }}>
               <T v="bold">{p.name}</T>
               {p.bio ? <T v="small" soft numberOfLines={2}>{p.bio}</T> : null}
@@ -87,7 +87,7 @@ export function ChooseSheet({ d, onClose }: { d: Item; onClose: () => void }) {
               onPress={() => setOption(i)}
               style={[s.option, { backgroundColor: on ? t.ink : t.fill }]}
             >
-              <T v="bold" color={on ? t.bg : t.ink}>{o.label}</T>
+              <T v="bold" color={on ? t.card : t.ink}>{o.label}</T>
             </Pressable>
           );
         })}
@@ -111,5 +111,5 @@ export function ChooseSheet({ d, onClose }: { d: Item; onClose: () => void }) {
 
 const s = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingVertical: 6 },
-  option: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14, minHeight: 52, justifyContent: 'center' },
+  option: { borderRadius: 22, paddingHorizontal: 18, paddingVertical: 14, minHeight: 56, justifyContent: 'center' },
 });

@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: 17, cache: gradle }
+        with: { distribution: temurin, java-version: 17 }
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
       # Firmata con la chiave di prova: si installa sul telefono ma non va sugli store
@@ -56,6 +56,6 @@ jobs:
         working-directory: app/android
       - uses: actions/upload-artifact@v7
         with:
-          name: d-list-prova
+          name: nodifeed-prova
           path: app/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14

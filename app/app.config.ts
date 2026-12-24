@@ -29,7 +29,7 @@ const config: ExpoConfig = {
     // Il file di Firebase serve per le notifiche push e non va nel repository
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
     adaptiveIcon: {
-      backgroundColor: '#b8f5d0',
+      backgroundColor: '#c6d1e4',
       foregroundImage: './assets/images/android-foreground.png',
       monochromeImage: './assets/images/android-monochrome.png',
     },
@@ -46,14 +46,13 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-font',
     ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: false }],
-    ['expo-notifications', { icon: './assets/images/notification.png', color: '#0c0d0c', defaultChannel: 'decisions' }],
+    ['expo-notifications', { icon: './assets/images/notification.png', color: '#17171c', defaultChannel: 'decisions' }],
     [
       'expo-splash-screen',
       {
         image: './assets/images/splash.png',
         imageWidth: 120,
-        backgroundColor: '#ffffff',
-        dark: { image: './assets/images/splash-dark.png', backgroundColor: '#0c0d0c' },
+        backgroundColor: '#c6d1e4',
       },
     ],
   ],

@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, Share, StyleSheet, Switch,
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api';
-import { Avatar, Button, Field, Icon, Sheet, T } from '@/components/base';
+import { Button, Field, IconButton, Sheet, Spot, T } from '@/components/base';
 import { APP_NAME } from '@/domain/brand';
 import { sendDemoNotification } from '@/notifications';
 import { useStore } from '@/state/hooks';
@@ -49,17 +49,15 @@ export default function Profile() {
     });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.card }}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={s.bar}>
-          <Avatar who={{ id: me.id, name: me.name ?? '' }} size={52} />
+          <Spot who={{ id: me.id, name: me.name ?? '' }} size={60} />
           <View style={{ flex: 1 }}>
             <T v="heading">{me.name}</T>
             <T v="small" soft>{me.organization.name}</T>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" hitSlop={8} onPress={back} style={s.close}>
-            <Icon name="no" size={22} color={t.ink} />
-          </Pressable>
+          <IconButton name="no" label="Chiudi" onPress={back} />
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
           {message && <T accessibilityLiveRegion="polite">{message}</T>}
@@ -100,7 +98,7 @@ export default function Profile() {
                     onPress={() => void run('reminders', () => store.updateMe((api) => api.updateMe({ reminder_hour: h })))}
                     style={[s.hour, { backgroundColor: on ? t.ink : t.fill }]}
                   >
-                    <T v="medium" color={on ? t.bg : t.ink}>{`${h}:00`}</T>
+                    <T v="medium" color={on ? t.card : t.ink}>{`${h}:00`}</T>
                   </Pressable>
                 );
               })}
@@ -162,9 +160,8 @@ export default function Profile() {
 }
 
 const s = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 10, paddingVertical: 14 },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 14 },
   page: { padding: 20, gap: 18, width: '100%', maxWidth: 560, alignSelf: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  hour: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, justifyContent: 'center' },
+  hour: { minHeight: 50, paddingHorizontal: 18, borderRadius: 25, justifyContent: 'center' },
 });
