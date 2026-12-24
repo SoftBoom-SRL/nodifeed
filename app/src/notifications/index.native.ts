@@ -71,7 +71,7 @@ export async function registerDevice() {
   if ((await getPermission()) !== 'granted') return;
   const projectId = Constants.expoConfig?.extra?.eas?.projectId;
   if (!projectId) {
-    console.warn('Manca EAS_PROJECT_ID: questo telefono non riceverà notifiche.');
+    console.warn('Manca il progetto Expo in app.json: questo telefono non riceverà notifiche.');
     return;
   }
   const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
