@@ -51,7 +51,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "eas": "node scripts/eas.mjs",
+    "testflight": "node scripts/eas.mjs build -p ios --submit"
   },
   "private": true,
   "jest": {
