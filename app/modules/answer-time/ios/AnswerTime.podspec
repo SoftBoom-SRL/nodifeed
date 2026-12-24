@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'Tempo per mandare la risposta data dalla notifica'
   s.license        = 'MPL-2.0'
   s.author         = 'Softboom'
-  s.homepage       = 'https://github.com/SoftBoom-SRL/d-list'
+  s.homepage       = 'https://github.com/SoftBoom-SRL/nodifeed'
   s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }
   s.static_framework = true
