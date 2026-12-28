@@ -20,7 +20,8 @@ services:
       PUSH: ${PUSH:-log}
       PUSH_SHOW_CONTENT: ${PUSH_SHOW_CONTENT:-yes}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
-    ports: ["3000:3000"]
+    # Solo da questo computer: verso internet ci va il proxy con HTTPS. Docker scavalca il firewall
+    ports: ["${LISTEN:-127.0.0.1}:3000:3000"]
     restart: unless-stopped
 volumes:
   data:

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Problema di sicurezza
+    url: https://github.com/SoftBoom-SRL/nodifeed/security/policy
+    about: Non aprire una segnalazione pubblica. Qui c'è come avvisarci in privato.

@@ -5,8 +5,14 @@ import { USER_COLUMNS, type User } from './auth.js'
 import type { Ctx } from './ctx.js'
 import { createDecision, listInbox, listSent, markInboxRead, withdraw, type Decision } from './decisions.js'
 import { AppError } from './errors.js'
+import { createLimiter, type Limiter } from './limit.js'
 import { mcpUrl, SCOPE, verifyAccessToken } from './oauth.js'
 import { listPeople, matchPeople, requireActor, type Person } from './people.js'
+import { HOUR } from './util.js'
+
+/** Per persona, in un'ora. Un modello che va in ciclo non deve riempire di notifiche il telefono dei colleghi. */
+const MAX_SENT = 60
+const MAX_CALLS = 1200
 
 const INSTRUCTIONS = `${APP_NAME} manda una decisione alla persona dell'organizzazione che deve prenderla. Lei risponde dal telefono.
 
@@ -40,12 +46,13 @@ const brief = (d: Decision) => ({
 
 const candidate = (p: Person) => `- ${p.name}${p.bio ? `: ${p.bio.replace(/\s+/g, ' ').slice(0, 140)}` : ''} (id ${p.id})`
 
-function build(ctx: Ctx, auth: AuthInfo) {
+function build(ctx: Ctx, auth: AuthInfo, limit: Limiter) {
   const { userId, clientName } = auth.extra as { userId: string; clientName: string }
   const server = new McpServer({ name: APP_NAME.toLowerCase(), title: APP_NAME, version: '0.1.0' }, { instructions: INSTRUCTIONS })
   const _meta = { securitySchemes: [{ type: 'oauth2', scopes: [SCOPE] }] }
 
   const actor = async () => {
+    limit(`calls:${userId}`, MAX_CALLS, HOUR)
     const { rows } = await ctx.db.query<User>(`select ${USER_COLUMNS} from users u where u.id = $1`, [userId])
     if (!rows[0]) throw new AppError('unauthorized')
     return requireActor(rows[0])
@@ -100,6 +107,7 @@ function build(ctx: Ctx, auth: AuthInfo) {
         ? `Non ho inviato nulla: “${input.to}” può essere più di una persona. Chiedi all’utente quale intende.\n${found.map(candidate).join('\n')}`
         : `Non ho inviato nulla: “${input.to}” non è nell’organizzazione. Le persone sono: ${people.map(p => p.name).join(', ')}.`)
     }
+    limit(`send:${me.id}`, MAX_SENT, HOUR)
     const { decision, duplicate } = await createDecision(ctx, me, {
       to: found[0]!.id, question: input.question, context: input.context,
       options: input.options ?? null, source: sourceName(clientName),
@@ -161,7 +169,8 @@ function build(ctx: Ctx, auth: AuthInfo) {
 }
 
 export function mcpEndpoint(ctx: Ctx) {
-  const handler = createMcpHandler(({ authInfo }) => build(ctx, authInfo!))
+  const limit = createLimiter(ctx)
+  const handler = createMcpHandler(({ authInfo }) => build(ctx, authInfo!, limit))
   const gate = requireBearerAuth({
     verifier: { verifyAccessToken: t => verifyAccessToken(ctx, t) },
     requiredScopes: [SCOPE],

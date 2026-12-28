@@ -1,0 +1,22 @@
+name: Qualcosa non funziona
+description: Un errore nell'app, nel server o nel collegamento con Claude e ChatGPT
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: La segnalazione è pubblica. Non incollare link di invito o di rientro, token o decisioni vere.
+  - type: textarea
+    id: problema
+    attributes:
+      label: Cosa succede, e cosa ti aspettavi
+    validations: { required: true }
+  - type: textarea
+    id: passaggi
+    attributes:
+      label: Come farlo succedere di nuovo
+    validations: { required: true }
+  - type: input
+    id: dove
+    attributes:
+      label: Dove
+      description: Telefono e versione dell'app, oppure commit del server. Scrivi anche se il server è tuo.

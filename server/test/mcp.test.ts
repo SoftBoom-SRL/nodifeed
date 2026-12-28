@@ -97,6 +97,19 @@ test('gli strumenti sono quelli del contratto e nessuno risponde al posto delle 
   expect(await other('list_people')).toMatchObject({ error: true, text: 'Prima entra in un’organizzazione.' })
 })
 
+test('troppe richieste in un’ora si fermano, e dopo un’ora ripartono', async () => {
+  const { matteo } = await e.team()
+  const call = await mcp(matteo)
+  const send = (i: number) => call('send_decision', { to: 'Fausto', question: `Domanda ${i}?` })
+  for (let i = 0; i < 60; i++) expect((await send(i)).error).toBe(false)
+  expect(await send(60)).toMatchObject({ error: true, text: 'Troppi tentativi. Riprova più tardi.' })
+  expect((await call('check_inbox')).error).toBe(false)
+  expect(await e.flush()).toHaveLength(60)
+  e.pass(3_600_000)
+  const later = await mcp(matteo)
+  expect((await later('send_decision', { to: 'Fausto', question: 'Domanda 61?' })).error).toBe(false)
+})
+
 test('OAuth: scoperta, errori e ritorno', async () => {
   const { matteo } = await e.team()
   const no = await e.app.request('/mcp', { method: 'POST', body: '{}' })

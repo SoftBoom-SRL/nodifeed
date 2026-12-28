@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Le action sono fissate a un commit: senza aggiornamenti resterebbero ferme
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { action: { patterns: ['*'] } }
+  - package-ecosystem: npm
+    directory: /server
+    schedule: { interval: monthly }
+    groups: { server: { patterns: ['*'], update-types: [minor, patch] } }
+  # In app/ le versioni le decide Expo: si aggiornano insieme, con `npx expo install --fix`
