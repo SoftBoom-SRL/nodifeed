@@ -130,6 +130,7 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
   })
 
   app.get('/authorize', async c => {
+    limit(`authorize:${ip(c)}`, 300, HOUR)
     const q = c.req.query()
     const { rows } = await ctx.db.query<{ name: string; redirect_uris: string[] }>(
       'select name, redirect_uris from oauth_clients where id = $1', [q.client_id ?? ''])
@@ -191,6 +192,7 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
   })
 
   app.post('/cancel', async c => {
+    limit(`cancel:${ip(c)}`, 300, HOUR)
     const r = await find(ctx.db, (await form(c))('request'))
     await ctx.db.query('delete from oauth_requests where id = $1', [r.id])
     return c.redirect(back(r, { error: 'access_denied' }), 303)
@@ -206,6 +208,7 @@ export function oauthRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string
   })
 
   app.post('/revoke', async c => {
+    limit(`revoke:${ip(c)}`, 600, HOUR)
     const f = await form(c)
     await ctx.db.query(
       'delete from oauth_tokens where family in (select family from oauth_tokens where hash = $1)', [sha256(f('token'))])
