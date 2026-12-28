@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
+import { APP_NAME, SOURCE } from '@/domain/brand';
 import { DEFAULT_SERVER } from '@/domain/server';
 import licenses from '@/licenses.json';
 import { useTheme } from '@/ui/theme';
@@ -33,6 +34,8 @@ export function LicensesSheet({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <Sheet title="Licenze" onClose={onClose}>
+      <T soft>{APP_NAME} è open source, con licenza MPL 2.0.</T>
+      <Small link title="Codice sorgente" color={t.ink} onPress={() => void Linking.openURL(SOURCE).catch(() => {})} />
       <T soft>L’app usa queste librerie open source.</T>
       {licenses.map((l, i) => (
         <View key={l.packages[0]}>
