@@ -23,7 +23,7 @@ Contratto tra il server e l'app mobile. L'MCP usa le stesse regole ma ha i suoi 
 | 403 | `no_organization` | Serve prima entrare in un'organizzazione |
 | 404 | `not_found` | Non esiste, oppure chi chiama non è coinvolto |
 | 409 | `closed` | Il minuto è passato, oppure la decisione è già stata chiusa |
-| 409 | `already_in_organization` | Bisogna prima uscire dall'organizzazione attuale |
+| 409 | `already_in_organization` | Chi chiama fa già parte di questa organizzazione |
 | 409 | `name_taken` | Nell'organizzazione c'è già una persona con questo nome |
 | 410 | `invite_expired` | Invito scaduto o revocato |
 | 429 | `too_many_requests` | Troppi tentativi; c'è anche l'header `Retry-After` in secondi |
@@ -52,8 +52,10 @@ Si rientra sempre allo stesso modo: aprendo un link di rientro, che si usa una v
 | --- | --- | --- | --- |
 | Ho ancora il vecchio telefono | la persona, `POST /me/access-link` `{}` | 10 minuti | restano collegati |
 | L'ho perso | chi ha creato l'organizzazione, `POST /people/{id}/access-link` | 24 ore | escono |
-| L'ha perso chi ha creato l'organizzazione | lui stesso, in anticipo: `POST /me/access-link` `{ "permanent": true }` | finché non si usa | escono |
+| L'ha perso chi ha creato l'organizzazione, o chi sta in più di una | lui stesso, in anticipo: `POST /me/access-link` `{ "permanent": true }` | finché non si usa | escono |
 
+- Il link apre tutto l'account. Per questo chi ha creato un'organizzazione può farlo solo per chi non sta anche in organizzazioni di altri: altrimenti `403 not_allowed`.
+- Quando si entra in un'altra organizzazione, i link già creati da altri non valgono più. Se l'ultimo rientro era avvenuto con uno di quelli, si chiudono anche gli altri telefoni e i collegamenti con gli assistenti.
 - Le due chiamate rispondono `201 { "url": "https://<server>/a/<token>", "expires_at": "…" | null }`. Un link nuovo annulla il precedente dello stesso tipo.
 - `POST /auth/access` (pubblico) `{ "token": "…" }` → `200 { "token": "…", "me": Me }`
 
@@ -73,9 +75,11 @@ type Me = {
   timezone: string             // IANA, "Europe/Rome" all'inizio
   reminders: boolean           // promemoria giornaliero, true all'inizio
   reminder_hour: number        // ora locale, da 9 a 17; 10 all'inizio
-  has_permanent_link: boolean  // se è false e is_owner è true, il profilo propone di salvare un link di rientro
-  organization: null | { id: string; name: string; is_owner: boolean }
+  has_permanent_link: boolean  // se è false e la persona ha creato un'organizzazione o sta in più di una, il profilo propone di salvare un link di rientro
+  organizations: Organization[] // dalla prima in cui è entrata, vuoto se è uscita da tutte
+  organization: null | Organization   // la prima; serve solo all'app 1.0.0, che ne conosce una sola
 }
+type Organization = { id: string; name: string; is_owner: boolean }
 ```
 
 - `GET /me` → `Me`
@@ -92,13 +96,15 @@ La persona aggiunge il connettore `https://<server>/mcp` in Claude o ChatGPT. Si
 
 ## Organizzazione e inviti
 
-Ogni persona sta in una sola organizzazione.
+Una persona può stare in più organizzazioni, con lo stesso nome e la stessa scheda. Le decisioni di tutte arrivano nella stessa lista. I colleghi di un'organizzazione non vedono le altre.
 
-- `POST /organization` `{ "name": "Softboom" }` → `201 Me`. Per chi ha già un account ma è uscito dalla sua organizzazione.
-- `GET /people` → `{ "people": Person[] }`, in ordine alfabetico, compreso chi chiama
-- `DELETE /people/{id}` → `204`. Solo chi ha creato l'organizzazione può togliere una persona.
-- `DELETE /organization/membership` → `204`. Uscire dall'organizzazione. Le richieste mandate da chi esce vengono ritirate; quelle che aspettavano lui tornano a chi le ha mandate. Se esce chi l'ha creata, passa alla persona presente da più tempo.
-- `POST /invites` → `201 { "id": "…", "url": "https://<server>/i/<token>", "expires_at": "…" }`. Può farlo chiunque. Il link vale 7 giorni e per più persone.
+Le chiamate segnate con `?organization=<id>` riguardano una sola organizzazione. Senza, vale la prima. Se chi chiama non ne fa parte: `404`.
+
+- `POST /organization` `{ "name": "Softboom" }` → `201 Me`. Per chi ha già un account. Nelle altre organizzazioni si resta.
+- `GET /people` → `{ "people": Person[] }`, di tutte le organizzazioni, ognuno una volta sola, in ordine alfabetico, compreso chi chiama
+- `DELETE /people/{id}?organization=<id>` → `204`. Solo chi ha creato l'organizzazione può togliere una persona.
+- `DELETE /organization/membership?organization=<id>` → `204`. Uscire dall'organizzazione. Le richieste mandate da chi esce vengono ritirate; quelle che aspettavano lui tornano a chi le ha mandate. Se esce chi l'ha creata, passa alla persona presente da più tempo.
+- `POST /invites?organization=<id>` → `201 { "id": "…", "url": "https://<server>/i/<token>", "expires_at": "…" }`. Può farlo chiunque. Il link vale 7 giorni e per più persone.
 - `DELETE /invites/{id}` → `204`. Revoca il link.
 - `GET /invites/{token}` (pubblico) → `{ "organization": "Softboom", "invited_by": "Matteo" }`
 - `POST /invites/{token}/accept` → `200 Me`. Per chi ha già un account; chi è nuovo usa `/auth/signup`.
@@ -106,7 +112,9 @@ Ogni persona sta in una sola organizzazione.
 La pagina `https://<server>/i/<token>` apre l'app con `dlist://invite/<token>?server=<indirizzo del server, codificato>`. `server` serve a chi installa un server proprio.
 
 ```ts
-type Person = { id: string; name: string; bio: string; is_me: boolean; blocked: boolean }   // blocked: l'ha bloccata chi chiama
+type Person = { id: string; name: string; bio: string; is_me: boolean; blocked: boolean; organizations: string[] }
+// blocked: l'ha bloccata chi chiama, e vale in tutte le organizzazioni
+// organizations: gli id di quelle in comune con chi chiama
 ```
 
 ## Segnalare e bloccare
@@ -129,6 +137,7 @@ type Decision = {
   kind: 'yes_no' | 'choice'               // yes_no: sempre 0 = "Sì", 1 = "No"
   options: { label: string; detail: string; recommended: boolean }[]   // da 2 a 6
   source: string                          // "Claude", "ChatGPT" o il nome del programma
+  organization: Ref                       // si passa solo a chi ne fa parte
   requester: Ref                          // chi ha chiesto
   assignee: Ref                           // chi deve decidere adesso
   path: { from: Ref; to: Ref; at: string }[]   // passaggi, dal più vecchio
@@ -205,6 +214,7 @@ Le manda il servizio push di Expo. Ogni notifica ha in `data`: `{ "type": Tipo, 
 | `withdrawn` | chi doveva decidere | a minuto finito | Matteo ha ritirato la richiesta | la domanda, poi il motivo |
 | `reminder` | chi ha richieste in sospeso | una volta al giorno, dal lunedì al venerdì, all'ora scelta | Nodifeed | Ci sono ancora 5 scelte che aspettano te |
 
+- A chi sta in più organizzazioni il titolo dice anche quale: "Matteo ti chiede di decidere · Softboom". Il promemoria le conta tutte insieme.
 - `categoryId`: `yes_no` o `choice` per `request`, `passed` e `returned`. Manca nelle altre. L'app registra la categoria `yes_no` con i pulsanti No, Passa, Sì.
 - Chi gestisce il server può nascondere il contenuto con `PUSH_SHOW_CONTENT=no`. Allora domanda, scelta e motivo non compaiono, e `categoryId` manca sempre: per rispondere bisogna aprire l'app.
 - `channelId` (Android): `decisions`, oppure `reminders` per il promemoria. L'app crea i due canali.
@@ -217,8 +227,8 @@ Indirizzo `https://<server>/mcp`, accesso OAuth con un codice preso dall'app.
 
 | Strumento | Cosa fa |
 | --- | --- |
-| `list_people` | Persone dell'organizzazione con la loro scheda |
-| `send_decision` | Manda una richiesta a una persona. Se il nome non c'è o è ambiguo non invia nulla |
+| `list_people` | Persone delle organizzazioni di chi ha fatto il collegamento, con la loro scheda |
+| `send_decision` | Manda una richiesta a una persona. Se il nome non c'è o è ambiguo, o se la persona è in più organizzazioni in comune e non si indica `organization`, non invia nulla |
 | `list_sent_decisions` | Richieste mandate, con stato e percorso |
 | `withdraw_decision` | Ritira una richiesta |
 | `check_inbox` | Risposte arrivate e non ancora lette |

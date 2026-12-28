@@ -105,7 +105,7 @@ Aggiungere un connettore personalizzato con l'indirizzo `https://<server>/mcp`. 
 
 ## Accesso
 
-Non ci sono email né password: si entra con un link di invito e si rientra con un link di rientro, come descritto in [docs/api.md](../docs/api.md). Chi ha creato l'organizzazione può creare un link di rientro per chiunque ne faccia parte, quindi potrebbe entrare al suo posto. Quando quel link viene usato gli altri telefoni della persona escono, così se ne accorge.
+Non ci sono email né password: si entra con un link di invito e si rientra con un link di rientro, come descritto in [docs/api.md](../docs/api.md). Chi ha creato l'organizzazione può creare un link di rientro per chi ne fa parte e non sta in organizzazioni di altri, quindi potrebbe entrare al suo posto. Quando quel link viene usato gli altri telefoni della persona escono, così se ne accorge.
 
 ## Dati
 

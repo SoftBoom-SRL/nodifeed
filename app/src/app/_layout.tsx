@@ -20,7 +20,7 @@ export default function Layout() {
   const t = useTheme();
   const [fonts, fontError] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold });
   const status = useStore((s) => s.status);
-  const account = useStore((s) => (s.consent && s.me?.organization ? s.session?.token : undefined));
+  const account = useStore((s) => (s.consent && s.me?.organizations.length ? s.session?.token : undefined));
   const waiting = useStore((s) => (s.loaded ? s.todo.length : s.status === 'out' ? 0 : null));
   const ready = (fonts || !!fontError) && status !== 'loading';
 

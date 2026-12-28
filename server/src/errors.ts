@@ -6,7 +6,7 @@ const DEFAULTS = {
   no_organization: [403, 'Prima entra in un’organizzazione.'],
   not_found: [404, 'Non trovato.'],
   closed: [409, 'Il minuto è passato: la decisione è chiusa.'],
-  already_in_organization: [409, 'Fai già parte di un’organizzazione.'],
+  already_in_organization: [409, 'Fai già parte di questa organizzazione.'],
   name_taken: [409, 'In questa organizzazione c’è già una persona con questo nome.'],
   invite_expired: [410, 'Questo invito non è più valido. Chiedine uno nuovo.'],
   too_many_requests: [429, 'Troppi tentativi. Riprova più tardi.'],

@@ -9,7 +9,7 @@ beforeEach(async () => { e = await setup({ REVIEW_TOKEN: REVIEW, SUPPORT_EMAIL: 
 afterEach(() => e.close())
 
 const send = async (from: Person, to: Person, question = 'Procediamo?') => {
-  const { rows } = await e.ctx.db.query<{ org_id: string }>('select org_id from users where id = $1', [from.id])
+  const { rows } = await e.ctx.db.query<{ org_id: string }>('select org_id from memberships where user_id = $1', [from.id])
   return (await createDecision(e.ctx, { id: from.id, org_id: rows[0]!.org_id }, { to: to.id, question, context: '', options: null, source: 'Claude' })).decision
 }
 

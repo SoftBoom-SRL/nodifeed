@@ -162,8 +162,11 @@ function WithLink({ link }: { link: EntryLink }) {
   const server = link.server ?? session?.server ?? DEFAULT_SERVER;
   if (session && server !== session.server) {
     return (
-      <Page title="Questo invito è di un altro server" text="Per usarlo esci e apri di nuovo il link.">
-        <Button title="Esci" onPress={() => void store.logout()} />
+      <Page
+        title={session.server === 'demo' ? 'Stai provando i dati di esempio' : 'Questo invito è di un altro server'}
+        text={session.server === 'demo' ? 'Esci dalla prova per usare l’invito.' : 'Per usarlo esci da questo telefono. Per rientrare ti servirà il tuo link di rientro.'}
+      >
+        <Button title={session.server === 'demo' ? 'Esci dalla prova' : 'Esci'} onPress={() => void store.logout()} />
         <Button title="Non usare questo invito" kind="soft" onPress={dropLink} />
       </Page>
     );
@@ -217,6 +220,9 @@ function Join({ server, token }: { server: string; token: string }) {
   return (
     <Page title={info ? `${info.invited_by} ti invita in ${info.organization}` : 'Hai un invito'} error={error}>
       {!me && <NameField value={name} onChangeText={setName} />}
+      {me && me.organizations.length > 0 && (
+        <T soft>{`Resti anche in ${me.organizations.map((o) => o.name).join(', ')}. I colleghi di un’azienda non vedono le altre.`}</T>
+      )}
       <Button title="Entra" busy={busy} disabled={!me && !name.trim()} onPress={() => void join()} />
       <Button title="Non usare questo invito" kind="text" disabled={busy} onPress={dropLink} />
     </Page>

@@ -11,10 +11,21 @@ export type Me = {
   reminder_hour: number;
   /** Se ha messo da parte un link per rientrare senza l'aiuto di nessuno. */
   has_permanent_link: boolean;
-  organization: null | { id: string; name: string; is_owner: boolean };
+  /** Dalla prima in cui è entrata. */
+  organizations: Organization[];
 };
 
-export type Person = { id: string; name: string; bio: string; is_me: boolean; blocked: boolean };
+export type Organization = { id: string; name: string; is_owner: boolean };
+
+export type Person = {
+  id: string;
+  name: string;
+  bio: string;
+  is_me: boolean;
+  blocked: boolean;
+  /** Gli id delle aziende in comune con chi guarda. */
+  organizations: string[];
+};
 
 export type ReportCategory = 'offensive' | 'harassment' | 'spam' | 'other';
 export type Report = { person: string; decision: string | null; category: ReportCategory; note: string };
@@ -55,6 +66,7 @@ export type Decision = {
   kind: 'yes_no' | 'choice';
   options: Option[];
   source: string;
+  organization: Ref;
   requester: Ref;
   assignee: Ref;
   path: { from: Ref; to: Ref; at: string }[];

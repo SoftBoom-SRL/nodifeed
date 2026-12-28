@@ -28,7 +28,7 @@ export async function openReview(ctx: Ctx, token: string) {
     const org_id = org.rows[0]!.id
     const paolo = await person(t, 'Paolo', 'Prodotto e clienti.', now)
     const alex = await person(t, REVIEWER, '', now)
-    await t.query('update users set org_id = $1, joined_at = $2 where id = any($3)', [org_id, now, [laura, paolo, alex]])
+    await t.query('insert into memberships (user_id, org_id, joined_at) select unnest($3::uuid[]), $1, $2', [org_id, now, [laura, paolo, alex]])
 
     const ask = (from: string, minutes: number, d: Omit<NewDecision, 'source'>, notifyAt = now) =>
       insertDecision(t, { id: from, org_id }, { source: 'Claude', ...d }, after(now, -minutes * MINUTE), notifyAt)

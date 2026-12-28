@@ -213,4 +213,21 @@ create table reports (
 create index on reports (created_at);
 alter table organizations add column demo boolean not null default false;
 `,
+  // Una persona può stare in più organizzazioni
+  /* sql */ `
+create table memberships (
+  user_id uuid not null references users on delete cascade,
+  org_id uuid not null references organizations on delete cascade,
+  joined_at timestamptz not null,
+  primary key (user_id, org_id)
+);
+create index on memberships (org_id);
+insert into memberships (user_id, org_id, joined_at)
+  select id, org_id, coalesce(joined_at, created_at) from users where org_id is not null;
+-- users.org_id e users.joined_at non si usano più. Restano perché, mentre il server si aggiorna,
+-- la versione precedente è ancora accesa e li legge.
+
+-- Vero se un altro ha creato il link con cui la persona è rientrata l'ultima volta
+alter table users add column let_in boolean not null default false;
+`,
 ]
