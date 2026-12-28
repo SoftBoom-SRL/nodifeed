@@ -37,6 +37,13 @@ test('una decisione mandata mostra contesto, opzioni e cosa si può fare', async
   }
 });
 
+test('“Decido io” mostra anche il dettaglio delle opzioni', async () => {
+  await render(<DetailSheet d={sent} me="m" onClose={() => {}} />);
+  await fireEvent.press(screen.getByText('Decido io'));
+  expect(screen.getByText('Conferma')).toBeTruthy();
+  expect(screen.getByText('Lo usiamo già')).toBeTruthy();
+});
+
 test('una decisione chiusa si può solo leggere', async () => {
   const closed: Decision = { ...sent, state: 'answered', can: [], outcome: { type: 'answered', option: 1, by: andrea, reason: 'Costa meno', at } };
   await render(<DetailSheet d={{ ...closed, undoAt: 0 }} me="m" onClose={() => {}} />);
