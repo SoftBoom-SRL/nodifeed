@@ -1,0 +1,49 @@
+name: Server online
+
+# Ogni 10 minuti circa controlla il server ufficiale. Se non risponde apre una issue assegnata a chi lo gestisce,
+# che riceve la notifica da GitHub; quando il server torna, la issue si chiude da sola.
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      percorso:
+        description: Per provare l'avviso, un percorso che non esiste
+        default: /health
+
+permissions:
+  issues: write
+
+concurrency:
+  group: online
+
+jobs:
+  controllo:
+    if: github.repository == 'SoftBoom-SRL/nodifeed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      URL: https://nodifeed.up.railway.app${{ inputs.percorso || '/health' }}
+      TITOLO: Il server non risponde
+      ASSEGNATA_A: matteo-schifano
+    steps:
+      - name: Controllo
+        run: |
+          # /health interroga anche il database. Cinque tentativi in due minuti: un riavvio dopo un aggiornamento non è un guasto
+          ok=no
+          for i in 1 2 3 4 5; do
+            if curl -fsS -m 15 -o /dev/null "$URL"; then ok=sì; break; fi
+            if [ "$i" -lt 5 ]; then sleep 25; fi
+          done
+          aperta=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq "[.[] | select(.title == \"$TITOLO\")][0].number // empty")
+          if [ "$ok" = no ] && [ -z "$aperta" ]; then
+            gh api "repos/$GH_REPO/issues" -f title="$TITOLO" -f "assignees[]=$ASSEGNATA_A" \
+              -f body="Cinque controlli di fila non riusciti. Questa issue si chiude da sola quando il server torna." --jq .html_url
+          elif [ "$ok" = sì ] && [ -n "$aperta" ]; then
+            gh api "repos/$GH_REPO/issues/$aperta/comments" -f body="Il server risponde di nuovo." --jq .html_url
+            gh api -X PATCH "repos/$GH_REPO/issues/$aperta" -f state=closed --jq .state
+          fi
+          echo "Risponde: $ok"

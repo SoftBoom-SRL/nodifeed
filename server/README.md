@@ -99,6 +99,10 @@ Questa parte riguarda il server gestito da Softboom. `.railway/railway.ts` descr
 2. `railway config plan` per vedere cosa cambia, `railway config apply` per applicarlo.
 3. Nel pannello: assegnare il dominio al servizio `server` (porta 3000) e scrivere `PUBLIC_URL`.
 
+**Se il server cade.** Il workflow `Server online` controlla `/health` ogni 10 minuti circa. Se non risponde apre una issue assegnata a chi gestisce il server, e la chiude quando torna. GitHub può ritardare i controlli e li sospende dopo 60 giorni senza modifiche al repository: si riattivano dalla scheda Actions.
+
+**Ripristinare un backup.** Nel servizio `postgres`, scheda Backups: “Restore into new service” crea una copia separata e non tocca i dati attuali. “Restore” invece li sostituisce, e ciò che è stato scritto dopo il backup resta solo nel vecchio volume.
+
 ## Collegare Claude o ChatGPT
 
 Aggiungere un connettore personalizzato con l'indirizzo `https://<server>/mcp`. Si apre una pagina che chiede un codice: lo dà l'app, in “Collega Claude o ChatGPT”.
