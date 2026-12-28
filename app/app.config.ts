@@ -16,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'nodifeed',
   // Va aumentata quando cambia il codice nativo: gli aggiornamenti via Expo arrivano solo a chi ha
   // installato la stessa versione
-  version: '0.2.0',
+  version: '1.0.0',
   runtimeVersion: { policy: 'appVersion' },
   updates: { url: `https://u.expo.dev/${config.extra?.eas?.projectId}` },
   scheme: 'dlist',
@@ -25,6 +25,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: './assets/images/icon.png',
   ios: {
     bundleIdentifier: IOS_ID,
+    // Le tre versioni che iOS sceglie in base all'aspetto della Home. Si rigenerano con `npm run icons`
+    icon: {
+      light: './assets/images/icon.png',
+      dark: './assets/images/icon-dark.png',
+      tinted: './assets/images/icon-tinted.png',
+    },
     supportsTablet: false,
     config: { usesNonExemptEncryption: false },
     infoPlist: { CFBundleDevelopmentRegion: 'it' },
@@ -34,7 +40,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Il file di Firebase serve per le notifiche push e non va nel repository
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
     adaptiveIcon: {
-      backgroundColor: '#c6d1e4',
+      backgroundColor: '#6d90c6',
       foregroundImage: './assets/images/android-foreground.png',
       monochromeImage: './assets/images/android-monochrome.png',
     },
@@ -51,13 +57,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-font',
     ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: false }],
-    ['expo-notifications', { icon: './assets/images/notification.png', color: '#17171c', defaultChannel: 'decisions' }],
+    ['expo-notifications', { icon: './assets/images/notification.png', color: '#6d90c6', defaultChannel: 'decisions' }],
     [
       'expo-splash-screen',
       {
         image: './assets/images/splash.png',
         imageWidth: 120,
-        backgroundColor: '#c6d1e4',
+        backgroundColor: '#6d90c6',
       },
     ],
   ],
