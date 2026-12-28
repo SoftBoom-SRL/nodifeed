@@ -44,6 +44,8 @@ export interface Api {
   history(cursor?: string): Promise<HistoryPage>;
   /** Risponde, modifica entro il minuto, o decide al posto di chi non ha risposto. */
   answer(id: string, option: number, reason?: string): Promise<Decision>;
+  /** Risponde con un testo al posto di una scelta. Si annulla come una risposta. */
+  reply(id: string, text: string): Promise<Decision>;
   pass(id: string, to: string): Promise<Decision>;
   withdraw(id: string, reason?: string): Promise<Decision>;
   /** Cambia la domanda finché aspetta risposta. Quella restituita ha un altro id. */

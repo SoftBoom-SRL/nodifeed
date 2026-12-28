@@ -141,12 +141,12 @@ type Decision = {
   requester: Ref                          // chi ha chiesto
   assignee: Ref                           // chi deve decidere adesso
   path: { from: Ref; to: Ref; at: string }[]   // passaggi, dal più vecchio
-  state: 'waiting' | 'closing' | 'answered' | 'withdrawn'
+  state: 'waiting' | 'closing' | 'answered' | 'replied' | 'withdrawn'
   outcome: null | {
-    type: 'answered' | 'withdrawn'
-    option: number | null                 // indice in options, null se ritirata
+    type: 'answered' | 'replied' | 'withdrawn'   // replied: ha risposto con un testo, senza scegliere
+    option: number | null                 // indice in options, null se non c'è una scelta
     by: Ref                               // se by.id === requester.id: "Matteo ha scelto … perché …"
-    reason: string                        // "" se non scritto
+    reason: string                        // il motivo, "" se non scritto; con replied è la risposta
     at: string
   }
   can: Action[]                           // cosa può fare adesso chi chiama
@@ -155,12 +155,16 @@ type Decision = {
     until: string                         // ora esatta in cui scade il minuto, decisa dal server
     remaining_ms: number                  // usare questo per il conto alla rovescia: l'orologio del telefono può essere sbagliato
   }
-  edited: null | { at: string; first_id: string }   // se la domanda è stata modificata; first_id è l'id che aveva all'invio
+  edited: null | {                        // presente se la domanda è stata modificata
+    at: string
+    first_id: string                      // l'id che aveva all'invio
+    reply: null | { by: Ref; text: string }   // l'ultima risposta scritta, a cui la modifica risponde
+  }
   created_at: string
   updated_at: string
 }
 
-type Action = 'answer' | 'pass' | 'withdraw' | 'edit' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
+type Action = 'answer' | 'reply' | 'pass' | 'withdraw' | 'edit' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
 ```
 
 Stati:
@@ -168,6 +172,7 @@ Stati:
 - `waiting`: aspetta `assignee`.
 - `closing`: qualcuno ha risposto o ritirato e il suo minuto non è finito. Chi l'ha fatto vede `outcome` e `undo`. Tutti gli altri coinvolti vedono `outcome: null`.
 - `answered`, `withdrawn`: chiusa per sempre, `outcome` visibile a chi è coinvolto.
+- `replied`: chi doveva decidere ha risposto a parole, per esempio per chiedere un chiarimento o dire che non serve più. Non si può più cambiare, ma chi ha chiesto può modificare la domanda: ne nasce una nuova, in attesa della stessa persona, che porta con sé la risposta in `edited.reply`.
 
 Il minuto parte dalla prima risposta. Modificarla non lo fa ripartire; annullarla sì, perché la risposta dopo è nuova.
 
@@ -186,14 +191,16 @@ Ogni chiamata restituisce la `Decision` aggiornata.
 | Chiamata | Corpo | Chi |
 | --- | --- | --- |
 | `PUT /decisions/{id}/answer` | `{ "option": 0, "reason": "…" }` | Chi deve decidere, oppure chi ha chiesto ("decido io") |
-| `DELETE /decisions/{id}/answer` | | Chi ha risposto, entro il minuto |
+| `PUT /decisions/{id}/reply` | `{ "text": "…" }` | Chi deve decidere, se non ha chiesto lui |
+| `DELETE /decisions/{id}/answer` | | Chi ha risposto, con una scelta o a parole, entro il minuto |
 | `POST /decisions/{id}/pass` | `{ "to": "<id persona>" }` | Chi deve decidere |
 | `DELETE /decisions/{id}/pass` | | Chi ha passato, entro il minuto e se il nuovo destinatario non ha ancora agito |
 | `PUT /decisions/{id}/withdrawal` | `{ "reason": "…" }` | Chi ha chiesto |
 | `DELETE /decisions/{id}/withdrawal` | | Chi ha ritirato, entro il minuto |
-| `PUT /decisions/{id}/question` | `{ "question": "…", "context": "…", "options": [{ "label": "…", "detail": "…" }] }` | Chi ha chiesto, finché è `waiting` |
+| `PUT /decisions/{id}/question` | `{ "question": "…", "context": "…", "options": [{ "label": "…", "detail": "…" }] }` | Chi ha chiesto, finché è `waiting` o quando è `replied` |
 
-- `reason` è facoltativo, fino a 200 caratteri.
+- `reason` è facoltativo, fino a 500 caratteri. `text` è obbligatorio, fino a 500.
+- Entro il minuto si può passare da una scelta a una risposta scritta e viceversa, con `PUT …/answer` e `PUT …/reply`. Per ripetere la stessa risposta scritta valgono le regole di `PUT …/answer`.
 - `PUT …/answer` serve sia per rispondere sia per modificare entro il minuto. Ripetere la stessa chiamata non crea doppioni e non manda altre notifiche: si può riprovare senza rischi, anche dalla notifica e anche a minuto scaduto se la risposta è identica. Se è diversa e il minuto è passato, risponde `409 closed`.
 - Anche ripetere lo stesso passaggio, lo stesso ritiro o la stessa modifica è sicuro.
 - `PUT …/question` sostituisce la decisione con una nuova, che ha **un altro `id`**, lo stesso destinatario e gli stessi passaggi. Chi risponde alla versione vecchia, dallo schermo o dalla notifica, riceve `409 closed`: così una risposta non finisce mai su una domanda diversa da quella letta. La versione vecchia sparisce dalle liste.
@@ -216,6 +223,7 @@ Le manda il servizio push di Expo. Ogni notifica ha in `data`: `{ "type": Tipo, 
 | `returned` | chi ha chiesto | subito, se il destinatario lascia l'organizzazione | La richiesta è tornata a te | la domanda |
 | `answered` | chi ha chiesto | a minuto finito | Fausto ha scelto: Sì | la domanda, poi il motivo |
 | `answered` | chi doveva decidere, se decide chi ha chiesto | a minuto finito | Matteo ha scelto: Claude | la domanda, poi il motivo |
+| `answered` | chi ha chiesto, se la risposta è scritta | a minuto finito | Fausto ti ha risposto | la risposta, poi la domanda |
 | `withdrawn` | chi doveva decidere | a minuto finito | Matteo ha ritirato la richiesta | la domanda, poi il motivo |
 | `reminder` | chi ha richieste in sospeso | una volta al giorno, dal lunedì al venerdì, all'ora scelta | Nodifeed | Ci sono ancora 5 scelte che aspettano te |
 
@@ -236,7 +244,7 @@ Indirizzo `https://<server>/mcp`, accesso OAuth con un codice preso dall'app.
 | `send_decision` | Manda una richiesta a una persona. Se il nome non c'è o è ambiguo, o se la persona è in più organizzazioni in comune e non si indica `organization`, non invia nulla |
 | `list_sent_decisions` | Richieste mandate, con stato e percorso |
 | `withdraw_decision` | Ritira una richiesta. Vale anche l'id ricevuto all'invio, se poi è stata modificata |
-| `check_inbox` | Risposte arrivate e non ancora lette |
+| `check_inbox` | Risposte arrivate e non ancora lette. Una risposta scritta ha `status: "risposta_scritta"`, il testo in `reply` e nessuna scelta in `answer` |
 | `mark_inbox_read` | Segna come lette le risposte già usate |
 
 Se una richiesta è stata modificata dall'app, gli strumenti restituiscono il testo nuovo, il nuovo `id`, `edited_at` e `first_id`, l'id ricevuto all'invio.

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { DetailSheet } from '@/components/detail';
+import { ChooseSheet } from '@/components/sheets';
 import type { Decision } from '@/domain/types';
 import { store, type Item } from '@/state/store';
 
@@ -77,4 +78,42 @@ test('se intanto l’altro risponde, si torna a leggere', async () => {
   await view.rerender(<DetailSheet d={{ ...sent, state: 'closing', can: [] }} me="m" onClose={() => {}} />);
   expect(screen.queryByText('Salva e avvisa')).toBeNull();
   expect(screen.getByText('La risposta sta arrivando')).toBeTruthy();
+});
+
+test('una risposta scritta si legge e la domanda si può chiarire', async () => {
+  const replied: Item = { ...sent, state: 'replied', can: ['edit'], outcome: { type: 'replied', option: null, by: andrea, reason: 'Per quanti utenti?', at } };
+  await render(<DetailSheet d={replied} me="m" onClose={() => {}} />);
+  expect(screen.getByText('Andrea ha risposto a parole')).toBeTruthy();
+  expect(screen.getByText('“Per quanti utenti?”')).toBeTruthy();
+  for (const text of ['Decido io', 'Ritira']) expect(screen.queryByText(text)).toBeNull();
+  await fireEvent.press(screen.getByText('Modifica la domanda'));
+  expect(screen.getByText('Andrea ha risposto: “Per quanti utenti?”')).toBeTruthy();
+});
+
+test('si risponde a parole, con o senza una scelta', async () => {
+  const answer = jest.fn();
+  const reply = jest.fn();
+  jest.spyOn(store, 'act').mockImplementation(async (change) => {
+    await change({ answer, reply } as never);
+    return true;
+  });
+  const mine: Item = { ...sent, can: ['answer', 'reply', 'pass'] };
+  await render(<ChooseSheet d={mine} words onClose={() => {}} />);
+  await fireEvent.press(screen.getByText('Invia'));
+  await fireEvent.changeText(screen.getByLabelText('La tua risposta'), ' Per quanti utenti? ');
+  await fireEvent.press(screen.getByText('Invia'));
+  expect(reply.mock.calls).toEqual([['x', 'Per quanti utenti?']]);
+  await fireEvent.press(screen.getByText('GPT'));
+  await fireEvent.press(screen.getByText('Invia'));
+  expect(answer.mock.calls).toEqual([['x', 1, 'Per quanti utenti?']]);
+  // Un secondo tocco toglie la scelta
+  await fireEvent.press(screen.getByText('GPT'));
+  await fireEvent.press(screen.getByText('Invia'));
+  expect(reply).toHaveBeenCalledTimes(2);
+});
+
+test('chi decide al posto dell’altro deve scegliere', async () => {
+  await render(<ChooseSheet d={sent} onClose={() => {}} />);
+  await fireEvent.changeText(screen.getByLabelText('Perché, se vuoi spiegarlo'), 'Solo testo');
+  expect(screen.getByRole('button', { name: 'Conferma' })).toBeDisabled();
 });

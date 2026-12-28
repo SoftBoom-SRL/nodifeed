@@ -28,6 +28,7 @@ function Home() {
   const permission = usePermission();
   const [passing, setPassing] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<string | null>(null);
+  const [writing, setWriting] = useState<string | null>(null);
 
   const [opened, setOpened] = useState<string | null>(null);
   const [safety, setSafety] = useState<Item | null>(null);
@@ -36,6 +37,7 @@ function Home() {
   const current = deck[0];
   const last = lastUndo({ history });
   const passed = deck.find((d) => d.id === (passing ?? passId));
+  const written = deck.find((d) => d.id === writing);
   const open = history.find((d) => d.id === opened);
   const chosen = history.find((d) => d.id === choosing);
 
@@ -62,6 +64,7 @@ function Home() {
             next={deck[1]}
             me={me!.id}
             onAnswer={(option) => store.act((api) => api.answer(current.id, option))}
+            onReply={() => setWriting(current.id)}
             onPass={() => setPassing(current.id)}
             onMore={() => setSafety(current)}
           />
@@ -93,6 +96,7 @@ function Home() {
           }}
         />
       )}
+      {written && <ChooseSheet key={`write-${written.id}`} d={written} words onClose={() => setWriting(null)} />}
       {open && <DetailSheet key={`open-${open.id}`} d={open} me={me!.id} onClose={() => setOpened(null)} />}
       {safety && <SafetySheet who={sender(safety)} d={safety} onClose={() => setSafety(null)} />}
       {chosen && <ChooseSheet key={`choose-${chosen.id}`} d={chosen} onClose={() => setChoosing(null)} />}

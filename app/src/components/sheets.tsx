@@ -8,7 +8,7 @@ import { useTheme } from '@/ui/theme';
 
 import { Button, Field, Sheet, Spot, T } from './base';
 
-const REASON_MAX = 200;
+const TEXT_MAX = 500;
 
 /** A chi passare la richiesta. */
 export function PassSheet({ d, onClose }: { d: Item; onClose: () => void }) {
@@ -51,20 +51,24 @@ export function PassSheet({ d, onClose }: { d: Item; onClose: () => void }) {
   );
 }
 
-/** Cambia una risposta entro il minuto, oppure decide al posto di chi non ha risposto. */
-export function ChooseSheet({ d, onClose }: { d: Item; onClose: () => void }) {
+/** Cambia una risposta entro il minuto, decide al posto di chi non ha risposto, oppure risponde a parole (`words`). */
+export function ChooseSheet({ d, words, onClose }: { d: Item; words?: boolean; onClose: () => void }) {
+  // Il foglio copre gli avvisi della schermata: quelli nati da qui si ripetono dentro
+  const [before] = useState(() => store.get().notice);
+  const notice = useStore((s) => (s.notice === before ? null : s.notice));
   return (
-    <Sheet title={chooseTitle(d)} onClose={onClose}>
+    <Sheet title={words ? 'Rispondi a parole' : chooseTitle(d)} onClose={onClose}>
+      {notice && <T v="bold" accessibilityLiveRegion="assertive">{notice}</T>}
       <T>{d.question}</T>
-      <Choose d={d} onDone={onClose} />
+      <Choose d={d} words={words} onDone={onClose} />
     </Sheet>
   );
 }
 
 export const chooseTitle = (d: Item) => (d.undo?.what === 'answer' ? 'Modifica' : 'Decido io');
 
-/** Le opzioni e il motivo, dentro un foglio. */
-export function Choose({ d, onDone }: { d: Item; onDone: () => void }) {
+/** Le opzioni e un testo, dentro un foglio. Chi deve decidere può mandare anche solo il testo. */
+export function Choose({ d, words = d.outcome?.type === 'replied', onDone }: { d: Item; words?: boolean; onDone: () => void }) {
   const t = useTheme();
   const editing = d.undo?.what === 'answer';
   const now = useNow(d.undoAt);
@@ -72,20 +76,38 @@ export function Choose({ d, onDone }: { d: Item; onDone: () => void }) {
   const [reason, setReason] = useState(d.outcome?.reason ?? '');
   const [busy, setBusy] = useState(false);
   const late = editing && now >= d.undoAt;
+  const canReply = d.can.includes('reply');
+  const text = reason.trim();
+  const onlyText = option === null && canReply && !!text;
 
   const save = async () => {
-    if (option === null) return;
+    if (option === null && !onlyText) return;
     setBusy(true);
-    const ok = await store.act((api) => api.answer(d.id, option, reason.trim()));
+    const ok = await store.act((api) => (option === null ? api.reply(d.id, text) : api.answer(d.id, option, text)));
     setBusy(false);
     if (ok) onDone();
   };
+
+  const field = (
+    <Field
+      label={words ? 'La tua risposta' : 'Perché, se vuoi spiegarlo'}
+      hint={words ? 'Chiedi un chiarimento, oppure spiega perché non serve o chi se ne occupa già.' : undefined}
+      value={reason}
+      onChangeText={setReason}
+      editable={!late}
+      maxLength={TEXT_MAX}
+      autoFocus={words && !editing}
+      multiline
+    />
+  );
 
   return (
     <>
       {editing && (
         <T v="small" soft>{late ? 'Il minuto è passato: la decisione è chiusa.' : `Ancora ${clock(d.undoAt - now)}`}</T>
       )}
+      {words && field}
+      {words && <T v="medium">Se vuoi, scegli anche</T>}
       <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
         {d.options.map((o, i) => {
           const on = option === i;
@@ -95,7 +117,8 @@ export function Choose({ d, onDone }: { d: Item; onDone: () => void }) {
               accessibilityRole="radio"
               accessibilityState={{ checked: on, disabled: late }}
               disabled={late}
-              onPress={() => setOption(i)}
+              // Chi può rispondere a parole può anche togliere la scelta
+              onPress={() => setOption(on && canReply ? null : i)}
               style={[s.option, { backgroundColor: on ? t.ink : t.fill }]}
             >
               <T v="bold" color={on ? t.card : t.ink}>{o.label}</T>
@@ -104,18 +127,12 @@ export function Choose({ d, onDone }: { d: Item; onDone: () => void }) {
           );
         })}
       </View>
-      <Field
-        label="Perché, se vuoi spiegarlo"
-        value={reason}
-        onChangeText={setReason}
-        editable={!late}
-        maxLength={REASON_MAX}
-        multiline
-      />
+      {!words && field}
+      {onlyText && !late && <T v="small" soft>{`Senza una scelta, ${d.requester.name} riceve solo le tue parole.`}</T>}
       {late ? (
         <Button title="Chiudi" kind="soft" onPress={onDone} />
       ) : (
-        <Button title={editing ? 'Salva' : 'Conferma'} busy={busy} disabled={option === null} onPress={() => void save()} />
+        <Button title={editing ? 'Salva' : words ? 'Invia' : 'Conferma'} busy={busy} disabled={option === null && !onlyText} onPress={() => void save()} />
       )}
     </>
   );

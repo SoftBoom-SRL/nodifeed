@@ -9,7 +9,7 @@ import { ApiError, type Api, type MePatch, type Session } from './types';
  * sul telefono. Chi prova è Fausto.
  */
 
-const KEY = 'demo.v4';
+const KEY = 'demo.v5';
 const MINUTE = 60_000;
 export const demoSession: Session = { server: 'demo', token: 'demo', account: 'fausto' };
 
@@ -69,6 +69,8 @@ function seed(now: number): State {
         options: [opt('Subito, con un avviso', 'Il limite è scritto nella pagina', true), opt('Subito, così com’è', 'Il difetto si corregge dopo'), opt('Dopo la correzione', 'La data slitta')] }, 7),
       d({ id: 'data', question: 'Che data diamo al cliente per il collegamento al gestionale?', kind: 'choice', source: 'ChatGPT', requester: fausto, assignee: matteo,
         options: [opt('Fine gennaio'), opt('Fine febbraio'), opt('Nessuna data', 'Prima un’analisi', true)] }, 180),
+      d({ id: 'termini', question: 'Pubblichiamo i nuovi termini di servizio?', requester: fausto, assignee: sara,
+        outcome: { type: 'replied', option: null, by: sara, reason: 'Li sto già riscrivendo io, te li mando giovedì.', at: ago(300) } }, 420),
       d({ id: 'foto', question: 'Accettiamo il preventivo per le foto?', requester: matteo, assignee: sara, path: [{ from: fausto, to: sara, at: ago(4300) }],
         outcome: { type: 'answered', option: 1, by: sara, reason: 'Costa il doppio dell’ultima volta', at: ago(2900) } }, 5700),
       d({ id: 'oggetto', question: 'Quale oggetto usiamo per l’email di gennaio?', kind: 'choice', requester: matteo, assignee: fausto,
@@ -87,10 +89,11 @@ function view(d: Stored, me: string, now: number): Decision {
   const hidden = d.outcome && live && !mineToUndo;
   const can: Action[] = [];
   if (!d.outcome) {
-    if (d.assignee.id === me) can.push('answer', 'pass');
+    if (d.assignee.id === me) can.push('answer', ...(d.requester.id === me ? [] : ['reply' as const]), 'pass');
     else if (d.requester.id === me) can.push('answer');
     if (d.requester.id === me) can.push('withdraw', 'edit');
-  } else if (mineToUndo?.what === 'answer') can.push('answer');
+  } else if (mineToUndo?.what === 'answer') can.push('answer', ...(d.assignee.id === me && d.requester.id !== me ? ['reply' as const] : []));
+  else if (d.outcome.type === 'replied' && !live && d.requester.id === me) can.push('edit');
   if (mineToUndo) can.push(`undo_${mineToUndo.what}`);
   return {
     ...rest,
@@ -195,6 +198,12 @@ export class DemoApi implements Api {
       minute: d.outcome ? d.minute : { what: 'answer', by: fausto.id, until: now + MINUTE },
     }));
 
+  reply = (id: string, text: string) =>
+    this.change(id, 'reply', (d, now) => ({
+      outcome: { type: 'replied', option: null, by: fausto, reason: text.trim(), at: new Date(now).toISOString() },
+      minute: d.outcome ? d.minute : { what: 'answer', by: fausto.id, until: now + MINUTE },
+    }));
+
   pass = async (id: string, to: string) => {
     const person = (await this.people()).find((p) => p.id === to)!;
     const ref = { id: person.id, name: person.name };
@@ -221,7 +230,13 @@ export class DemoApi implements Api {
           ...o,
           recommended: d.options.some((x) => x.recommended && x.label === o.label && x.detail === o.detail),
         })) ?? d.options,
-      edited: { at: new Date(now).toISOString(), first_id: d.edited?.first_id ?? id },
+      outcome: null,
+      minute: d.outcome ? null : d.minute,
+      edited: {
+        at: new Date(now).toISOString(),
+        first_id: d.edited?.first_id ?? id,
+        reply: d.outcome?.type === 'replied' ? { by: d.outcome.by, text: d.outcome.reason } : (d.edited?.reply ?? null),
+      },
     }));
 
   undo = ({ id }: { id: string }, what: 'answer' | 'pass' | 'withdrawal') =>

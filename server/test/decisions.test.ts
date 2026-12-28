@@ -17,10 +17,10 @@ const MODELS = { question: 'Quale modello usiamo?', options: ['Claude', 'GPT', '
 test('la risposta arriva a chi ha chiesto solo a minuto finito', async () => {
   const id = await ask(t.matteo, t.fausto)
   expect(await e.flush()).toMatchObject([{ to: 'ExponentPushToken[Fausto]', title: 'Matteo ti chiede di decidere', body: 'Diamo il 10% di sconto?', categoryId: 'yes_no', badge: 1, data: { type: 'request', decision_id: id } }])
-  expect(await t.fausto.todo()).toMatchObject([{ id, can: ['answer', 'pass'], state: 'waiting' }])
+  expect(await t.fausto.todo()).toMatchObject([{ id, can: ['answer', 'reply', 'pass'], state: 'waiting' }])
 
   const a = await t.fausto.ok('PUT', `/decisions/${id}/answer`, { option: 0, reason: 'Cliente storico' })
-  expect(a).toMatchObject({ state: 'closing', outcome: { option: 0, by: { name: 'Fausto' } }, can: ['answer', 'undo_answer'], undo: { what: 'answer', remaining_ms: 60_000 } })
+  expect(a).toMatchObject({ state: 'closing', outcome: { option: 0, by: { name: 'Fausto' } }, can: ['answer', 'reply', 'undo_answer'], undo: { what: 'answer', remaining_ms: 60_000 } })
   expect(await t.matteo.ok('GET', `/decisions/${id}`)).toMatchObject({ state: 'closing', outcome: null, can: [], undo: null })
   expect(await t.fausto.todo()).toEqual([])
   e.pass(59_999)
@@ -297,4 +297,74 @@ test('una modifica con opzioni non valide si rifiuta con un messaggio chiaro', a
   expect(await send(['Una'])).toBe('Servono almeno due opzioni.')
   expect(await send(['Una', 'una'])).toBe('Due opzioni hanno lo stesso testo.')
   expect(await send(['Una', ' '])).toBe('Scrivi il testo di ogni opzione.')
+})
+
+test('chi deve decidere risponde a parole, senza scegliere, e può ripensarci entro il minuto', async () => {
+  const id = await ask(t.matteo, t.fausto)
+  await e.flush()
+  expect((await t.fausto.todo())[0]!.can).toEqual(['answer', 'reply', 'pass'])
+  expect((await t.fausto.raw('PUT', `/decisions/${id}/reply`, { text: ' ' })).body.error.message).toBe('Scrivi la risposta.')
+  expect((await t.matteo.raw('PUT', `/decisions/${id}/reply`, { text: 'Rispondo io' })).status).toBe(403)
+
+  const d = await t.fausto.ok('PUT', `/decisions/${id}/reply`, { text: 'Se ne occupa già il commerciale' })
+  expect(d).toMatchObject({ state: 'closing', outcome: { type: 'replied', option: null, reason: 'Se ne occupa già il commerciale' }, undo: { what: 'answer' }, can: ['answer', 'reply', 'undo_answer'] })
+  expect(await t.matteo.history()).toMatchObject([{ state: 'closing', outcome: null, can: [] }])
+  expect(await t.fausto.ok('DELETE', `/decisions/${id}/answer`)).toMatchObject({ state: 'waiting', outcome: null })
+
+  // Dalla scelta al testo e ritorno: il minuto e la notifica restano gli stessi
+  await t.fausto.ok('PUT', `/decisions/${id}/answer`, { option: 0 })
+  e.pass(30_000)
+  expect(await t.fausto.ok('PUT', `/decisions/${id}/reply`, { text: 'Per quanti anni?' })).toMatchObject({ outcome: { type: 'replied' }, undo: { remaining_ms: 30_000 } })
+  expect(await t.fausto.ok('PUT', `/decisions/${id}/answer`, { option: 1 })).toMatchObject({ outcome: { type: 'answered', option: 1 } })
+  await t.fausto.ok('PUT', `/decisions/${id}/reply`, { text: 'Per quanti anni?' })
+  e.pass(30_000)
+  expect(await e.flush()).toMatchObject([{ to: 'ExponentPushToken[Matteo]', title: 'Fausto ti ha risposto', body: expect.stringMatching(/^“Per quanti anni\?”\n/), data: { type: 'answered', decision_id: id } }])
+  expect(await t.fausto.ok('PUT', `/decisions/${id}/reply`, { text: 'Per quanti anni?' })).toMatchObject({ state: 'replied', can: [] })
+  expect((await t.fausto.raw('PUT', `/decisions/${id}/reply`, { text: 'Altro' })).status).toBe(409)
+  expect((await t.fausto.raw('PUT', `/decisions/${id}/answer`, { option: 0 })).status).toBe(409)
+  expect((await t.fausto.raw('DELETE', `/decisions/${id}/answer`)).status).toBe(409)
+  expect((await t.matteo.raw('PUT', `/decisions/${id}/withdrawal`, {})).status).toBe(409)
+})
+
+test('chi decide al posto dell’altro deve scegliere', async () => {
+  const id = await ask(t.matteo, t.fausto)
+  expect(await t.matteo.ok('PUT', `/decisions/${id}/answer`, { option: 0 })).toMatchObject({ can: ['answer', 'undo_answer'] })
+  expect((await t.matteo.raw('PUT', `/decisions/${id}/reply`, { text: 'Ci penso' })).status).toBe(403)
+})
+
+test('dopo una risposta scritta chi ha chiesto chiarisce la domanda, che torna alla stessa persona', async () => {
+  const id = await ask(t.matteo, t.fausto)
+  await t.fausto.ok('PUT', `/decisions/${id}/reply`, { text: 'Per quanti anni?' })
+  const clear = { question: 'Diamo il 10% per due anni?', context: '' }
+  expect((await t.matteo.raw('PUT', `/decisions/${id}/question`, clear)).status).toBe(409) // il minuto non è finito
+  e.pass(60_000)
+  await e.flush()
+  expect(await t.matteo.history()).toMatchObject([{ state: 'replied', can: ['edit'] }])
+  expect((await t.fausto.raw('PUT', `/decisions/${id}/question`, clear)).status).toBe(403)
+
+  const d = await t.matteo.ok('PUT', `/decisions/${id}/question`, clear)
+  expect((await t.matteo.ok('PUT', `/decisions/${id}/question`, clear)).id).toBe(d.id)
+  expect(await e.flush()).toMatchObject([{ to: 'ExponentPushToken[Fausto]', title: 'Matteo ha modificato la domanda' }])
+  expect(await t.fausto.todo()).toMatchObject([{ id: d.id, state: 'waiting', edited: { first_id: id, reply: { by: { name: 'Fausto' }, text: 'Per quanti anni?' } } }])
+  expect(await t.fausto.history()).toEqual([])
+  expect(await t.matteo.history()).toHaveLength(1)
+
+  // Si vede sempre l'ultima risposta scritta
+  await t.fausto.ok('PUT', `/decisions/${d.id}/reply`, { text: 'E a che prezzo?' })
+  e.pass(60_000)
+  const last = await t.matteo.ok('PUT', `/decisions/${d.id}/question`, { ...clear, context: '1.080 € al mese.' })
+  expect(last.edited).toMatchObject({ first_id: id, reply: { text: 'E a che prezzo?' } })
+  expect((await t.matteo.ok('GET', `/decisions/${id}`)).can).toEqual([])
+})
+
+test('non si rimanda una domanda a chi è uscito o ha bloccato chi chiede', async () => {
+  const clear = { question: 'Più chiara?', context: '' }
+  const [a, b] = [await ask(t.matteo, t.fausto), await ask(t.matteo, t.sara)]
+  await t.fausto.ok('PUT', `/decisions/${a}/reply`, { text: 'Non serve più' })
+  await t.sara.ok('PUT', `/decisions/${b}/reply`, { text: 'Non serve più' })
+  e.pass(60_000)
+  await t.fausto.ok('PUT', `/people/${t.matteo.id}/block`)
+  await t.sara.ok('DELETE', '/organization/membership')
+  expect((await t.matteo.raw('PUT', `/decisions/${a}/question`, clear)).status).toBe(403)
+  expect((await t.matteo.raw('PUT', `/decisions/${b}/question`, clear)).status).toBe(404)
 })

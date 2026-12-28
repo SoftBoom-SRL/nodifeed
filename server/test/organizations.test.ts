@@ -191,7 +191,7 @@ test('la migrazione porta le persone nelle organizzazioni in cui già erano', as
   await db.query('alter table decisions drop column edited_at, drop column first_id, drop column replaced_by')
   await db.query(`update users set org_id = $1, joined_at = created_at where id = any($2)`, [softboom, [matteo.id, fausto.id]])
   await migrate(db)
-  expect(MIGRATIONS).toHaveLength(5)
+  expect(MIGRATIONS).toHaveLength(6)
   expect((await me(fausto)).organizations.map(o => o.name)).toEqual(['Softboom'])
   expect(await names(matteo)).toEqual(['Fausto', 'Matteo'])
 })
