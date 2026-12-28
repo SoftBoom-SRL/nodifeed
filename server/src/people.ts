@@ -7,7 +7,7 @@ import { after, DAY, newToken, sha256, UUID } from './util.js'
 
 const INVITE_TTL = 7 * DAY
 
-export type Person = { id: string; name: string; bio: string; is_me: boolean }
+export type Person = { id: string; name: string; bio: string; is_me: boolean; blocked: boolean }
 
 export async function me(ctx: Ctx, user: User) {
   const { rows } = await ctx.db.query<{ id: string; name: string; owner_id: string }>(
@@ -25,7 +25,8 @@ export function requireActor(user: User): Actor {
 
 export async function listPeople(ctx: Ctx, actor: Actor): Promise<Person[]> {
   const { rows } = await ctx.db.query<Person>(
-    'select id, name, bio, id = $2 as is_me from users where org_id = $1', [actor.org_id, actor.id])
+    `select id, name, bio, id = $2 as is_me,
+       exists (select 1 from blocks b where b.user_id = $2 and b.blocked_id = users.id) as blocked from users where org_id = $1`, [actor.org_id, actor.id])
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'it'))
 }
 
@@ -191,6 +192,7 @@ export async function deleteAccount(ctx: Ctx, user: User) {
     await t.query('delete from access_links where user_id = $1', [user.id])
     await t.query('delete from connect_codes where user_id = $1', [user.id])
     await t.query('delete from notifications where user_id = $1', [user.id])
+    await t.query('delete from blocks where user_id = $1 or blocked_id = $1', [user.id])
     await t.query(`update users set signup_hash = null, name = null, bio = '', deleted_at = $2 where id = $1`, [user.id, ctx.now()])
   })
   ctx.wake()

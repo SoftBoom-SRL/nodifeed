@@ -46,7 +46,7 @@ const empty: Omit<State, 'status' | 'link'> = {
   notice: null,
 };
 
-const consentKey = (session: Session, me: Me) => `consent.v1.${session.server}.${me.id}`;
+const consentKey = (session: Session, me: Me) => `consent.v2.${session.server}.${me.id}`;
 const item = (d: Decision): Item => ({ ...d, undoAt: d.undo ? Date.now() + d.undo.remaining_ms : 0 });
 
 export class Store {
@@ -140,6 +140,13 @@ export class Store {
   async updateMe(change: (api: Api) => Promise<Me>) {
     await this.setMe(await change(this.client));
     await this.refresh();
+  }
+
+  /** Blocca o sblocca una persona e rilegge le decisioni, perché le sue tornano indietro. */
+  async setBlocked(personId: string, blocked: boolean) {
+    await (blocked ? this.client.block(personId) : this.client.unblock(personId));
+    this.version++;
+    await this.refreshAgain();
   }
 
   get client(): Api {

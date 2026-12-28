@@ -44,6 +44,7 @@ function seed(now: number): State {
     ...r,
     bio,
     is_me: r.id === fausto.id,
+    blocked: false,
   });
   return {
     me: {
@@ -149,6 +150,23 @@ export class DemoApi implements Api {
   createInvite = async () => ({ id: 'demo', url: 'https://example.com/i/esempio', expires_at: '' });
   people = async () => (await this.read()).people;
   removePerson = notHere;
+  private setBlocked = async (id: string, blocked: boolean) => {
+    const s = await this.read();
+    s.people = s.people.map((p) => (p.id === id ? { ...p, blocked } : p));
+    if (blocked) {
+      // Le sue richieste aperte tornano a lui
+      const at = new Date(this.now()).toISOString();
+      s.decisions = s.decisions.map((d) =>
+        !d.outcome && d.assignee.id === fausto.id && d.requester.id === id
+          ? { ...d, assignee: d.requester, path: [...d.path, { from: fausto, to: d.requester, at }], minute: null, updated_at: at }
+          : d,
+      );
+    }
+    await this.write(s);
+  };
+  block = (id: string) => this.setBlocked(id, true);
+  unblock = (id: string) => this.setBlocked(id, false);
+  report = async () => {};
   accessLink = notHere;
   accessLinkFor = notHere;
   connectCode = notHere;

@@ -142,6 +142,12 @@ test('OAuth: scoperta, errori e ritorno', async () => {
   expect((await approve(code)).status).toBe(400)
 })
 
+test('un programma che si spaccia per Claude si riconosce dall’indirizzo', async () => {
+  const page = async (uri: string) => (await e.app.request(authorizeUrl(await register('Claude', uri), { redirect_uri: uri }))).text()
+  expect(await page('https://claude-login.example/cb')).toContain('Questo programma sta su claude-login.example')
+  for (const uri of [CALLBACK, 'http://localhost:3118/callback']) expect(await page(uri)).not.toContain('Questo programma sta su')
+})
+
 test('OAuth: PKCE, codici e token di rinnovo non si riusano', async () => {
   const { matteo } = await e.team()
   const a = await connect(matteo)

@@ -28,6 +28,7 @@ export function DecisionCard({
   me,
   onAnswer,
   onPass,
+  onMore,
   next,
 }: {
   d: Item;
@@ -35,6 +36,8 @@ export function DecisionCard({
   /** Restituisce false se la risposta non è partita: la schermata torna al suo posto. */
   onAnswer: (option: number) => Promise<boolean>;
   onPass: () => void;
+  /** Segnala la richiesta o blocca chi l'ha mandata. */
+  onMore: () => void;
   /** La prossima decisione: se ne vede solo il bordo, dietro. */
   next?: Item;
 }) {
@@ -129,6 +132,9 @@ export function DecisionCard({
                 <Spot who={from} size={roomy ? height * 0.23 : 84} />
               </View>
               <T v="bold" color={ON_TINT} style={[s.from, { maxWidth: roomy ? '62%' : '68%' }]}>{fromLine(d, me)}</T>
+              <Pressable accessibilityRole="button" accessibilityLabel="Segnala o blocca" onPress={onMore} style={s.menu}>
+                <Icon name="more" size={24} width={3.4} color={ON_TINT} />
+              </Pressable>
             </View>
             <ScrollView
               style={{ flex: 1 }}
@@ -244,6 +250,7 @@ const s = StyleSheet.create({
   under: { ...StyleSheet.absoluteFill, opacity: 0.6, transformOrigin: 'bottom', transform: [{ translateY: 10 }, { scale: 0.93 }] },
   head: { overflow: 'hidden', justifyContent: 'center' },
   from: { position: 'absolute', left: 22, top: 20, fontSize: 19, lineHeight: 25 },
+  menu: { position: 'absolute', left: 10, bottom: 4, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   spotBig: { position: 'absolute', right: -18, bottom: -34 },
   spotSmall: { position: 'absolute', right: 14, top: 10 },
   body: { flexGrow: 1, padding: 22, gap: 12 },

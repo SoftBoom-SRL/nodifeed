@@ -1,7 +1,7 @@
 import { APP_NAME } from './brand.js'
 import { html } from 'hono/html'
 
-const page = (title: string, body: unknown) => html`<!doctype html>
+export const page = (title: string, body: unknown, wide = false) => html`<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title><style>
 :root{color-scheme:light dark}
@@ -15,8 +15,10 @@ input{box-sizing:border-box;width:100%;font:inherit;padding:13px 14px;border:1px
 button,.button{display:block;box-sizing:border-box;width:100%;font:inherit;font-weight:600;text-align:center;text-decoration:none;padding:14px;border:0;border-radius:999px;background:CanvasText;color:Canvas;cursor:pointer}
 .quiet{background:none;color:inherit;font-weight:400;margin-top:6px;text-decoration:underline}
 .error{color:light-dark(#b3261e,#ffb4ab);font-weight:600}
+.wide{width:min(640px,100% - 48px)}.wide h2{font-size:19px;margin:28px 0 6px}.wide ul{margin:0 0 20px;padding-left:20px}.wide li{margin-bottom:6px}.wide a{color:inherit}
+.check{display:flex;gap:10px;font-weight:400;margin-bottom:18px}.check input{width:auto;margin:5px 0 0}
 :focus-visible{outline:3px solid #2f6bff;outline-offset:2px}
-</style></head><body><main>${body}</main></body></html>`
+</style></head><body><main class="${wide ? 'wide' : ''}">${body}</main></body></html>`
 
 const cancel = (request: string) => html`<form method="post" action="/oauth/cancel"><input type="hidden" name="request" value="${request}"><button class="quiet">Annulla</button></form>`
 
@@ -24,9 +26,12 @@ type Who = { request: string; client: string; host: string; error?: string }
 const consent = (w: Who) => html`<h1>Collega ${w.client} a ${APP_NAME}</h1>
 <p>${w.client} potrà mandare richieste a nome tuo e leggere le risposte. Non potrà mai decidere al posto tuo.</p>
 ${w.error ? html`<p class="error" role="alert">${w.error}</p>` : ''}`
+/** Il nome lo sceglie il programma, l'indirizzo no: chiunque può presentarsi come Claude. */
+const KNOWN = new Set(['claude.ai', 'claude.com', 'chatgpt.com', 'platform.openai.com', 'questo computer'])
+const unknown = (w: Who) => KNOWN.has(w.host) ? '' : html`<p class="error" role="note">Questo programma sta su ${w.host}, che non è un indirizzo di Claude o ChatGPT. Scrivi il codice solo se lo conosci: chi lo gestisce leggerà le tue decisioni.</p>`
 const where = (w: Who) => html`<small>Dopo il collegamento torni su <strong>${w.host}</strong>. Se non hai chiesto tu questo collegamento, chiudi la pagina.</small>`
 
-export const connectPage = (w: Who) => page(`Collega ${APP_NAME}`, html`${consent(w)}
+export const connectPage = (w: Who) => page(`Collega ${APP_NAME}`, html`${consent(w)}${unknown(w)}
 <form method="post" action="/oauth/approve"><input type="hidden" name="request" value="${w.request}">
 <label for="code">Codice dall’app</label><input id="code" class="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" aria-describedby="how" required autofocus>
 <p id="how">Apri ${APP_NAME} sul telefono e tocca “Collega Claude o ChatGPT”.</p>

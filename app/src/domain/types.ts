@@ -14,7 +14,10 @@ export type Me = {
   organization: null | { id: string; name: string; is_owner: boolean };
 };
 
-export type Person = { id: string; name: string; bio: string; is_me: boolean };
+export type Person = { id: string; name: string; bio: string; is_me: boolean; blocked: boolean };
+
+export type ReportCategory = 'offensive' | 'harassment' | 'spam' | 'other';
+export type Report = { person: string; decision: string | null; category: ReportCategory; note: string };
 
 /** Un programma, come Claude, che può mandare richieste a nome di questa persona. */
 export type Connection = { id: string; name: string; connected_at: string };

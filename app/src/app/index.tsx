@@ -8,10 +8,12 @@ import { DecisionCard } from '@/components/decision-card';
 import { Entry } from '@/components/entry';
 import { History } from '@/components/history';
 import { NotificationsOff, NotificationsPrimer, usePermission } from '@/components/permission';
+import { SafetySheet } from '@/components/safety';
 import { ChooseSheet, PassSheet } from '@/components/sheets';
 import { UndoBar } from '@/components/undo';
 import { useStore } from '@/state/hooks';
-import { lastUndo, ordered, store } from '@/state/store';
+import { lastUndo, ordered, store, type Item } from '@/state/store';
+import { sender } from '@/ui/strings';
 import { useTheme } from '@/ui/theme';
 
 export default function Index() {
@@ -25,6 +27,8 @@ function Home() {
   const permission = usePermission();
   const [passing, setPassing] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<string | null>(null);
+
+  const [safety, setSafety] = useState<Item | null>(null);
 
   const deck = ordered({ todo, firstId });
   const current = deck[0];
@@ -56,6 +60,7 @@ function Home() {
             me={me!.id}
             onAnswer={(option) => store.act((api) => api.answer(current.id, option))}
             onPass={() => setPassing(current.id)}
+            onMore={() => setSafety(current)}
           />
         </View>
       ) : (
@@ -85,6 +90,7 @@ function Home() {
           }}
         />
       )}
+      {safety && <SafetySheet who={sender(safety)} d={safety} onClose={() => setSafety(null)} />}
       {chosen && <ChooseSheet key={`choose-${chosen.id}`} d={chosen} onClose={() => setChoosing(null)} />}
     </SafeAreaView>
   );

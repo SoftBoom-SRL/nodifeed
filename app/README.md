@@ -54,6 +54,15 @@ Il workflow **Pubblica** fa partire tutto senza un computer. Serve il segreto `E
 - `aggiornamento`: manda le modifiche al codice JavaScript a chi ha già l'app con la stessa `version`. L'app le scarica all'apertura e le usa da quella successiva.
 - `testflight`: compila una nuova versione per iPhone e la manda su TestFlight. Serve quando cambiano dipendenze native, plugin o `modules/`: in quel caso aumenta prima `version` in `app.config.ts`.
 
+- `android-prova`: compila un APK da installare su un telefono Android. Il link è nel progetto su expo.dev.
+- `google-play`: compila per Google Play e carica nel test interno, in bozza. Serve una chiave dell'account di servizio di Google Play, da caricare su expo.dev in Credentials.
+
+Per le notifiche su Android servono anche un progetto Firebase e la sua chiave FCM V1 su expo.dev.
+
+## Licenze delle librerie
+
+`npm run licenses` riscrive `src/licenses.json`, che l'app mostra nel profilo. Va rilanciato quando cambiano le dipendenze.
+
 ## Licenza
 
 [Mozilla Public License 2.0](LICENSE)

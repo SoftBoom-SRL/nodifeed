@@ -248,6 +248,8 @@ export async function cleanup(ctx: Ctx) {
   await ctx.db.query('delete from sessions where expires_at < $1', [now])
   await ctx.db.query('delete from invites where expires_at < $1', [now])
   await ctx.db.query('delete from notifications where done_at < $1', [after(now, -30 * DAY)])
+  await ctx.db.query('delete from reports where created_at < $1', [after(now, -365 * DAY)])
+  await ctx.db.query('delete from organizations where demo and created_at < $1', [after(now, -30 * DAY)])
   await ctx.db.query('delete from oauth_requests where expires_at < $1', [now])
   await ctx.db.query('delete from oauth_codes where expires_at < $1', [after(now, -DAY)])
   await ctx.db.query('delete from oauth_tokens where expires_at < $1', [now])
