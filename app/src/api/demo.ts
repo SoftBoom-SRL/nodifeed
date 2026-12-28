@@ -9,7 +9,7 @@ import { ApiError, type Api, type MePatch, type Session } from './types';
  * sul telefono. Chi prova è Fausto.
  */
 
-const KEY = 'demo.v2';
+const KEY = 'demo.v3';
 const MINUTE = 60_000;
 export const demoSession: Session = { server: 'demo', token: 'demo', account: 'fausto' };
 
@@ -22,6 +22,7 @@ type State = { me: Me; people: Person[]; decisions: Stored[] };
 const fausto: Ref = { id: 'fausto', name: 'Fausto' };
 const matteo: Ref = { id: 'matteo', name: 'Matteo' };
 const sara: Ref = { id: 'sara', name: 'Sara' };
+const azienda: Ref = { id: 'demo', name: 'Azienda di esempio' };
 
 const opt = (label: string, detail = '', recommended = false): Option => ({ label, detail, recommended });
 const yesNo = () => [opt('Sì'), opt('No')];
@@ -33,6 +34,7 @@ function seed(now: number): State {
     kind: 'yes_no',
     options: yesNo(),
     source: 'Claude',
+    organization: azienda,
     path: [],
     outcome: null,
     minute: null,
@@ -45,6 +47,7 @@ function seed(now: number): State {
     bio,
     is_me: r.id === fausto.id,
     blocked: false,
+    organizations: [azienda.id],
   });
   return {
     me: {
@@ -55,7 +58,7 @@ function seed(now: number): State {
       reminders: true,
       reminder_hour: 10,
       has_permanent_link: false,
-      organization: { id: 'demo', name: 'Azienda di esempio', is_owner: false },
+      organizations: [{ ...azienda, is_owner: false }],
     },
     people: [person(fausto, ''), person(matteo, 'Prodotto e clienti.'), person(sara, 'Amministrazione e fornitori.')],
     decisions: [
@@ -145,8 +148,8 @@ export class DemoApi implements Api {
   logout = () => AsyncStorage.removeItem(KEY);
   deleteMe = this.logout;
   leaveOrganization = this.logout;
-  createOrganization = this.me;
-  acceptInvite = this.me;
+  createOrganization = notHere;
+  acceptInvite = notHere;
   createInvite = async () => ({ id: 'demo', url: 'https://example.com/i/esempio', expires_at: '' });
   people = async () => (await this.read()).people;
   removePerson = notHere;

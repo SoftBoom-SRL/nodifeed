@@ -78,10 +78,10 @@ export class HttpApi implements Api {
 
   createOrganization = (name: string) => this.go<Me>('POST', '/organization', { name });
   acceptInvite = (token: string) => this.go<Me>('POST', `/invites/${enc(token)}/accept`);
-  leaveOrganization = () => this.go<void>('DELETE', '/organization/membership');
-  createInvite = () => this.go<Invite>('POST', '/invites');
+  leaveOrganization = (org: string) => this.go<void>('DELETE', `/organization/membership?organization=${enc(org)}`);
+  createInvite = (org: string) => this.go<Invite>('POST', `/invites?organization=${enc(org)}`);
   people = () => this.go<{ people: Person[] }>('GET', '/people').then((r) => r.people);
-  removePerson = (id: string) => this.go<void>('DELETE', `/people/${enc(id)}`);
+  removePerson = (id: string, org: string) => this.go<void>('DELETE', `/people/${enc(id)}?organization=${enc(org)}`);
 
   block = (id: string) => this.go<void>('PUT', `/people/${enc(id)}/block`);
   unblock = (id: string) => this.go<void>('DELETE', `/people/${enc(id)}/block`);

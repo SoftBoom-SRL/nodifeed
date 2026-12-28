@@ -82,6 +82,9 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
     await next()
   })
   const actor = (c: Context<Env>) => people.requireActor(c.get('user'))
+  /** Per le azioni che riguardano una sola organizzazione, indicata con `?organization=`. */
+  const member = (c: Context<Env>) => people.requireMember(c.get('user'), c.req.query('organization'))
+  const joining = (c: Context<Env>) => ({ id: c.get('user').id, sessionId: c.get('sessionId') })
   /** Il profilo riletto dal database, dopo una modifica. */
   const freshMe = async (c: Context<Env>) =>
     people.me(ctx, (await auth.authenticate(ctx, c.req.header('authorization'))).user)
@@ -105,12 +108,13 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
   app.delete('/connections/:id', async c => { await auth.removeConnection(ctx, c.get('user').id, c.req.param('id')); return c.body(null, 204) })
 
   app.post('/organization', async c => {
-    await people.createOrganization(ctx, c.get('user').id, (await read(c, Body.organization)).name)
+    limit(`organizations:${c.get('user').id}`, 20, HOUR)
+    await people.createOrganization(ctx, joining(c), (await read(c, Body.organization)).name)
     return c.json(await freshMe(c), 201)
   })
-  app.delete('/organization/membership', async c => { await people.leaveOrganization(ctx, actor(c)); return c.body(null, 204) })
+  app.delete('/organization/membership', async c => { await people.leaveOrganization(ctx, member(c)); return c.body(null, 204) })
   app.get('/people', async c => c.json({ people: await people.listPeople(ctx, actor(c)) }))
-  app.delete('/people/:id', async c => { await people.removeMember(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
+  app.delete('/people/:id', async c => { await people.removeMember(ctx, member(c), c.req.param('id')); return c.body(null, 204) })
 
   app.post('/people/:id/access-link', async c => c.json(await people.createMemberLink(ctx, actor(c), c.req.param('id')), 201))
 
@@ -123,11 +127,11 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
 
   app.post('/invites', async c => {
     limit(`invites:${c.get('user').id}`, 60, HOUR)
-    return c.json(await people.createInvite(ctx, actor(c)), 201)
+    return c.json(await people.createInvite(ctx, member(c)), 201)
   })
   app.delete('/invites/:id', async c => { await people.revokeInvite(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
   app.post('/invites/:token/accept', async c => {
-    await people.acceptInvite(ctx, c.get('user').id, c.req.param('token'))
+    await people.acceptInvite(ctx, joining(c), c.req.param('token'))
     return c.json(await freshMe(c))
   })
 

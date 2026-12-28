@@ -23,7 +23,7 @@ export const privacyPage = (c: Config) => page(`Privacy di ${APP_NAME}`, html`<h
 <p>Il titolare è ${operator(c)}. Per qualsiasi richiesta sui tuoi dati scrivi a ${contact(c)}. Per i contenuti di lavoro può essere titolare anche l’azienda che ti ha invitato: in quel caso trattiamo i dati per suo conto.</p>
 <h2>Quali dati usiamo</h2>
 <ul>
-<li><strong>Profilo:</strong> il nome che scrivi, la scheda su di cosa ti occupi, l’azienda in cui entri, il fuso orario e l’ora del promemoria.</li>
+<li><strong>Profilo:</strong> il nome che scrivi, la scheda su di cosa ti occupi, le aziende in cui entri, il fuso orario e l’ora del promemoria.</li>
 <li><strong>Decisioni:</strong> domande, contesto, opzioni, risposte, motivi, passaggi da una persona all’altra e date, comprese le azioni annullate.</li>
 <li><strong>Telefono:</strong> il codice che serve a mandarti le notifiche e se usi iPhone o Android.</li>
 <li><strong>Collegamenti:</strong> quali assistenti AI hai collegato e quando.</li>
@@ -39,8 +39,8 @@ export const privacyPage = (c: Config) => page(`Privacy di ${APP_NAME}`, html`<h
 </ul>
 <h2>Chi li vede</h2>
 <ul>
-<li><strong>I tuoi colleghi:</strong> nome e scheda li vedono le persone della tua azienda. Una decisione la vede solo chi è coinvolto.</li>
-<li><strong>Assistenti AI:</strong> se un collega collega Claude (Anthropic), ChatGPT (OpenAI) o un altro assistente, quell’assistente può leggere nome e scheda delle persone dell’azienda e le risposte, con i motivi, alle richieste mandate da lui. Te lo chiediamo prima di farti entrare. Quei dati sono trattati anche secondo le regole del suo fornitore.</li>
+<li><strong>I tuoi colleghi:</strong> nome e scheda li vedono le persone delle aziende in cui sei. Chi è in una non vede quali sono le altre in cui sei. Una decisione la vede solo chi è coinvolto.</li>
+<li><strong>Assistenti AI:</strong> se un collega collega Claude (Anthropic), ChatGPT (OpenAI) o un altro assistente, quell’assistente può leggere nome e scheda delle persone delle aziende in comune con quel collega e le risposte, con i motivi, alle richieste mandate da lui. Te lo chiediamo prima di farti entrare. Quei dati sono trattati anche secondo le regole del suo fornitore.</li>
 <li><strong>Fornitori tecnici:</strong> Railway ospita il server e il database; Expo, Apple e Google consegnano le notifiche, che possono contenere la domanda; Expo distribuisce anche gli aggiornamenti dell’app.</li>
 </ul>
 <p>Non vendiamo i dati. Alcuni fornitori possono trattarli fuori dall’Unione Europea, in particolare negli Stati Uniti, con le garanzie previste dal Regolamento (UE) 2016/679.</p>

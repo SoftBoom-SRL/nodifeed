@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 
 import { NO, YES } from '@/domain/types';
-import { useNow, useStore } from '@/state/hooks';
+import { useNow, useOrganizationName, useStore } from '@/state/hooks';
 import { store, type Item } from '@/state/store';
 import { dayLabel, pathLine, statusLine } from '@/ui/strings';
 import { useTheme } from '@/ui/theme';
@@ -55,6 +55,7 @@ function Row({ d, me, onEdit, first, last }: { d: Item; me: string; onEdit: (d: 
   const now = useNow(d.undoAt);
   const undoing = !!d.undo && now < d.undoAt;
   const path = pathLine(d, me);
+  const organization = useOrganizationName(d);
   const o = d.outcome;
   const mark = d.kind === 'yes_no' && o ? (o.option === YES ? 'yes' : o.option === NO ? 'no' : null) : null;
   return (
@@ -65,6 +66,7 @@ function Row({ d, me, onEdit, first, last }: { d: Item; me: string; onEdit: (d: 
         <T v="small">{statusLine(d, me)}</T>
         {o?.reason ? <LinkedText v="small" soft>{`“${o.reason}”`}</LinkedText> : null}
         {path ? <T v="small" soft accessibilityLabel={`Percorso: ${path.replaceAll('→', 'poi')}`}>{path}</T> : null}
+        {organization && <T v="small" soft>{organization}</T>}
         {undoing ? (
           <UndoControls d={d} color={t.ink} onEdit={onEdit} />
         ) : (

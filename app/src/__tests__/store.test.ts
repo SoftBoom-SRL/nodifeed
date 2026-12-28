@@ -17,10 +17,10 @@ const fausto = { id: 'f', name: 'Fausto' };
 const matteo = { id: 'm', name: 'Matteo' };
 const me = {
   id: 'f', name: 'Fausto', bio: '', timezone: 'Europe/Rome',
-  reminders: true, reminder_hour: 10, has_permanent_link: false, organization: { id: 'o', name: 'Prova', is_owner: false },
+  reminders: true, reminder_hour: 10, has_permanent_link: false, organizations: [{ id: 'o', name: 'Prova', is_owner: false }],
 };
 const waiting = (id: string, created = '1'): Decision => ({
-  id, question: id, context: '', kind: 'yes_no', source: 'Claude',
+  id, question: id, context: '', kind: 'yes_no', source: 'Claude', organization: { id: 'o', name: 'Prova' },
   options: [{ label: 'Sì', detail: '', recommended: false }, { label: 'No', detail: '', recommended: false }],
   requester: matteo, assignee: fausto, path: [], state: 'waiting', outcome: null,
   can: ['answer', 'pass'], undo: null, created_at: created, updated_at: created,

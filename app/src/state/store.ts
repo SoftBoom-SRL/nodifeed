@@ -128,8 +128,8 @@ export class Store {
     await this.clearSession('Account eliminato.');
   }
 
-  async leaveOrganization() {
-    await this.client.leaveOrganization();
+  async leaveOrganization(id: string) {
+    await this.client.leaveOrganization(id);
     if (this.state.session?.server === 'demo') return this.clearSession();
     this.version++;
     this.set({ people: [], todo: [], history: [], cursor: null, loaded: false, tab: 'todo' });
@@ -154,6 +154,12 @@ export class Store {
     return this.api;
   }
 
+  async removePerson(personId: string, organizationId: string) {
+    await this.client.removePerson(personId, organizationId);
+    this.version++;
+    await this.refreshAgain();
+  }
+
   // Decisioni
 
   refresh(): Promise<void> {
@@ -168,7 +174,7 @@ export class Store {
       const me = await api.me();
       if (stale()) return;
       await this.setMe(me);
-      if (!me.organization || !this.state.consent) return;
+      if (!me.organizations.length || !this.state.consent) return;
       const [people, todo, page] = await Promise.all([api.people(), api.todo(), api.history()]);
       if (stale()) return;
       // Le pagine più vecchie già aperte restano, senza doppioni

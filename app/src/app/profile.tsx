@@ -6,9 +6,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@/api';
 import { Button, Field, IconButton, Sheet, Spot, T } from '@/components/base';
 import { LegalLinks, LicensesSheet } from '@/components/legal';
-import { ConnectSheet, PeopleSheet } from '@/components/access';
+import { ConnectSheet, JoinSheet, PeopleSheet } from '@/components/access';
 import { APP_NAME } from '@/domain/brand';
 import { sendDemoNotification } from '@/notifications';
+import type { Organization } from '@/domain/types';
 import { useStore } from '@/state/hooks';
 import { store } from '@/state/store';
 import { useTheme } from '@/ui/theme';
@@ -26,13 +27,16 @@ export default function Profile() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [open, setOpen] = useState<'connect' | 'people' | 'licenses' | null>(null);
-  const inside = !!me?.organization;
+  const [open, setOpen] = useState<'connect' | 'people' | 'licenses' | 'join' | 'invite' | 'leave' | null>(null);
+  const inside = !!me?.organizations.length;
 
   useEffect(() => {
     if (!inside) back();
   }, [inside]);
-  if (!me?.organization) return null;
+  if (!me?.organizations.length) return null;
+  const { organizations } = me;
+  // Nessun altro può creare il link di rientro per chi ha creato un'azienda o sta in più di una
+  const onOwn = organizations.length > 1 || organizations[0].is_owner;
 
   const run = async (name: string, fn: () => Promise<unknown>, done?: string) => {
     setBusy(name);
@@ -46,11 +50,22 @@ export default function Profile() {
       setBusy(null);
     }
   };
-  const invite = () =>
+  const invite = (to: Organization) =>
     run('invite', async () => {
-      const { url } = await store.client.createInvite();
-      await Share.share({ message: `Entra in ${me.organization!.name} su ${APP_NAME}: ${url}` });
+      const { url } = await store.client.createInvite(to.id);
+      await Share.share({ message: `Entra in ${to.name} su ${APP_NAME}: ${url}` });
     });
+
+  const leave = (from: Organization) =>
+    setAsk({
+      title: `Lasciare ${from.name}?`,
+      text: 'Le richieste che hai mandato vengono ritirate. Quelle che aspettano te tornano a chi le ha mandate.',
+      button: 'Lascia',
+      run: () => store.leaveOrganization(from.id),
+    });
+  /** Con una sola azienda non c'è niente da scegliere. */
+  const pick = (what: 'invite' | 'leave', run: (o: Organization) => unknown) =>
+    organizations.length > 1 ? setOpen(what) : void run(organizations[0]);
 
   const link = (permanent: boolean) =>
     run(permanent ? 'permanent' : 'phone', async () => {
@@ -66,7 +81,7 @@ export default function Profile() {
           <Spot who={{ id: me.id, name: me.name ?? '' }} size={60} />
           <View style={{ flex: 1 }}>
             <T v="heading">{me.name}</T>
-            <T v="small" soft>{me.organization.name}</T>
+            <T v="small" soft>{organizations.map((o) => o.name).join(', ')}</T>
           </View>
           <IconButton name="no" label="Chiudi" onPress={back} />
         </View>
@@ -129,17 +144,18 @@ export default function Profile() {
             />
           ) : (
             <>
-              {me.organization.is_owner && !me.has_permanent_link && (
+              {onOwn && !me.has_permanent_link && (
                 <View style={[s.tip, { backgroundColor: t.fill }]}>
                   <T v="bold">Metti da parte il tuo link di rientro</T>
                   <T v="small">Se perdi il telefono è l’unico modo per rientrare: nessun altro può farlo per te. Conservalo dove tieni le password.</T>
                   <Button title="Salva il link" busy={busy === 'permanent'} onPress={() => void link(true)} />
                 </View>
               )}
-              <Button title="Invita un collega" busy={busy === 'invite'} onPress={() => void invite()} />
+              <Button title="Invita un collega" busy={busy === 'invite'} onPress={() => pick('invite', invite)} />
               <Button title="Collega Claude o ChatGPT" kind="soft" onPress={() => setOpen('connect')} />
               <Button title="Persone" kind="soft" onPress={() => setOpen('people')} />
               <Button title="Aggiungi un altro telefono" kind="soft" busy={busy === 'phone'} onPress={() => void link(false)} />
+              <Button title="Entra in un’altra azienda" kind="soft" onPress={() => setOpen('join')} />
             </>
           )}
           <View style={{ marginTop: 12 }}>
@@ -148,7 +164,7 @@ export default function Profile() {
                   ? void run('out', () => store.logout())
                   : setAsk({
                       title: 'Uscire da questo telefono?',
-                      text: me.organization!.is_owner
+                      text: onOwn
                         ? 'Per rientrare ti servirà il tuo link di rientro. Se non l’hai salvato, fallo prima di uscire.'
                         : 'Per rientrare ti servirà un link da chi ha creato l’azienda.',
                       button: 'Esci',
@@ -158,14 +174,9 @@ export default function Profile() {
             {!demo && (
               <>
                 <Button
-                  title={`Lascia ${me.organization.name}`}
+                  title={organizations.length > 1 ? 'Lascia un’azienda' : `Lascia ${organizations[0].name}`}
                   kind="text"
-                  onPress={() => setAsk({
-                    title: `Lasciare ${me.organization!.name}?`,
-                    text: 'Le richieste che hai mandato vengono ritirate. Quelle che aspettano te tornano a chi le ha mandate.',
-                    button: 'Lascia',
-                    run: () => store.leaveOrganization(),
-                  })}
+                  onPress={() => pick('leave', leave)}
                 />
                 <Button
                   title="Elimina account"
@@ -185,12 +196,30 @@ export default function Profile() {
       </KeyboardAvoidingView>
       {open === 'connect' && <ConnectSheet onClose={() => setOpen(null)} />}
       {open === 'people' && <PeopleSheet onClose={() => setOpen(null)} />}
+      {open === 'join' && <JoinSheet onLink={back} onClose={() => setOpen(null)} />}
       {open === 'licenses' && <LicensesSheet onClose={() => setOpen(null)} />}
-      {ask && (
+      {/* Un solo Sheet per la scelta e la conferma: su iPhone una finestra non si apre mentre un'altra si chiude */}
+      {ask ? (
         <Sheet title={ask.title} onClose={() => setAsk(null)}>
           <T>{ask.text}</T>
           <Button title={ask.button} kind="danger" onPress={() => { setAsk(null); void run('ask', ask.run); }} />
           <Button title="No, resta" kind="soft" onPress={() => setAsk(null)} />
+        </Sheet>
+      ) : (open === 'invite' || open === 'leave') && (
+        <Sheet title={open === 'invite' ? 'In quale azienda?' : 'Quale azienda vuoi lasciare?'} onClose={() => setOpen(null)}>
+          {organizations.map((o) => (
+            <Button
+              key={o.id}
+              title={o.name}
+              kind="soft"
+              disabled={busy === 'invite'}
+              onPress={() => {
+                if (open === 'invite') return void invite(o).then(() => setOpen(null));
+                setOpen(null);
+                leave(o);
+              }}
+            />
+          ))}
         </Sheet>
       )}
     </SafeAreaView>

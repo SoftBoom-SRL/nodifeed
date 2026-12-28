@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import type { Decision } from '@/domain/types';
+
 import { store, type State } from './store';
 
 export function useStore<T>(pick: (s: State) => T): T {
@@ -9,6 +11,10 @@ export function useStore<T>(pick: (s: State) => T): T {
     () => pick(store.get()),
   );
 }
+
+/** Il nome dell'azienda di una decisione, solo per chi sta in più di una: agli altri non serve. */
+export const useOrganizationName = (d: Decision): string | null =>
+  useStore((s) => ((s.me?.organizations.length ?? 0) > 1 ? d.organization.name : null));
 
 /** L'ora, aggiornata finché c'è un conto alla rovescia da mostrare. */
 export function useNow(until: number): number {

@@ -3,13 +3,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api';
-import type { Connection, Person } from '@/domain/types';
+import { parseLink } from '@/domain/server';
+import type { Connection, Organization, Person } from '@/domain/types';
 import { useNow, useStore } from '@/state/hooks';
 import { store } from '@/state/store';
 import { clock, dayLabel } from '@/ui/strings';
 import { useTheme } from '@/ui/theme';
 
-import { Button, Sheet, Spot, T } from './base';
+import { Button, Field, Sheet, Spot, T } from './base';
 import { SafetySheet } from './safety';
 import { Small } from './undo';
 
@@ -95,9 +96,9 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
 export function PeopleSheet({ onClose }: { onClose: () => void }) {
   const t = useTheme();
   const people = useStore((st) => st.people).filter((p) => !p.is_me);
-  const owner = useStore((st) => !!st.me?.organization?.is_owner);
+  const organizations = useStore((st) => st.me)?.organizations ?? [];
   const [safety, setSafety] = useState<Person | null>(null);
-  const [ask, setAsk] = useState<{ what: 'return' | 'remove'; who: Person } | null>(null);
+  const [ask, setAsk] = useState<{ what: 'return' | 'remove'; who: Person; from: Organization } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -110,8 +111,7 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
         const { url } = await store.client.accessLinkFor(ask.who.id);
         await Share.share({ message: url });
       } else {
-        await store.client.removePerson(ask.who.id);
-        await store.refresh();
+        await store.removePerson(ask.who.id, ask.from.id);
       }
       setAsk(null);
     } catch (e) {
@@ -125,7 +125,7 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
   if (ask) {
     const { name } = ask.who;
     return (
-      <Sheet title={ask.what === 'return' ? `Far rientrare ${name}?` : `Togliere ${name}?`} onClose={() => setAsk(null)}>
+      <Sheet title={ask.what === 'return' ? `Far rientrare ${name}?` : `Togliere ${name} da ${ask.from.name}?`} onClose={() => setAsk(null)}>
         <T>
           {ask.what === 'return'
             ? `Crei un link da mandare solo a ${name}. Vale 24 ore e una volta sola. Quando lo usa, il vecchio telefono si scollega.`
@@ -139,20 +139,83 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
   }
   return (
     <Sheet title="Persone" onClose={onClose}>
-      {!people.length && <T soft>Non c’è ancora nessun altro. Invita un collega dal tuo profilo.</T>}
-      {people.map((p) => (
-        <View key={p.id} style={s.row}>
-          <Spot who={p} size={46} />
-          <View style={{ flex: 1 }}>
-            <T v="bold" style={{ paddingHorizontal: 9 }}>{p.name}</T>
-            <View style={{ flexDirection: 'row' }}>
-              {owner && <Small title="Fai rientrare" color={t.ink} onPress={() => setAsk({ what: 'return', who: p })} />}
-              {owner && <Small title="Togli" color={t.danger} onPress={() => setAsk({ what: 'remove', who: p })} />}
+      {!people.length && organizations.length < 2 && <T soft>Non c’è ancora nessun altro. Invita un collega dal tuo profilo.</T>}
+      {organizations.map((o) => (
+        <View key={o.id} style={{ gap: 10 }}>
+          {organizations.length > 1 && <T v="bold" soft accessibilityRole="header" style={{ marginTop: 10 }}>{o.name}</T>}
+          {organizations.length > 1 && !people.some((p) => p.organizations.includes(o.id)) && <T v="small" soft>Non c’è ancora nessun altro.</T>}
+          {people.filter((p) => p.organizations.includes(o.id)).map((p) => (
+            <View key={p.id} style={s.row}>
+              <Spot who={p} size={46} />
+              <View style={{ flex: 1 }}>
+                <T v="bold" style={{ paddingHorizontal: 9 }}>{p.name}</T>
+                {o.is_owner && (
+                  <View style={{ flexDirection: 'row' }}>
+                    <Small title="Fai rientrare" color={t.ink} onPress={() => setAsk({ what: 'return', who: p, from: o })} />
+                    <Small title="Togli" color={t.danger} onPress={() => setAsk({ what: 'remove', who: p, from: o })} />
+                  </View>
+                )}
+              </View>
+              <Small title={p.blocked ? 'Bloccato' : 'Segnala'} color={t.ink} onPress={() => setSafety(p)} />
             </View>
-          </View>
-          <Small title={p.blocked ? 'Bloccato' : 'Segnala'} color={t.ink} onPress={() => setSafety(p)} />
+          ))}
         </View>
       ))}
+    </Sheet>
+  );
+}
+
+/** Entra in un'altra azienda, con un invito o creandola. In quelle di prima si resta. */
+export function JoinSheet({ onLink, onClose }: { onLink: () => void; onClose: () => void }) {
+  const t = useTheme();
+  const [creating, setCreating] = useState(false);
+  const [text, setText] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const open = () => {
+    const link = parseLink(text);
+    if (link?.kind !== 'invite') return setError('Questo non sembra un link di invito.');
+    store.set({ link });
+    onLink();
+  };
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await store.updateMe((api) => api.createOrganization(name.trim()));
+      onClose();
+    } catch (e) {
+      setError(messageOf(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet title={creating ? 'Crea un’altra azienda' : 'Entra in un’altra azienda'} onClose={onClose}>
+      {creating ? (
+        <Field label="Nome dell’azienda" value={name} onChangeText={setName} maxLength={60} autoFocus />
+      ) : (
+        <Field
+          label="Link di invito"
+          hint="Apri il link che ti ha mandato un collega, oppure incollalo qui."
+          value={text}
+          onChangeText={setText}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+        />
+      )}
+      <T v="small" soft>Nome e scheda sono gli stessi in tutte le aziende. Le decisioni restano separate.</T>
+      {error && <T v="bold" accessibilityLiveRegion="assertive" color={t.danger}>{error}</T>}
+      {creating ? (
+        <Button title="Crea" busy={busy} disabled={!name.trim()} onPress={() => void create()} />
+      ) : (
+        <>
+          <Button title="Continua" disabled={!text.trim()} onPress={open} />
+          <Button title="Crea un’altra azienda" kind="soft" onPress={() => { setError(null); setCreating(true); }} />
+        </>
+      )}
     </Sheet>
   );
 }

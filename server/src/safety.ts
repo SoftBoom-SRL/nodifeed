@@ -13,12 +13,12 @@ export async function block(ctx: Ctx, actor: Actor, id: string) {
   if (id === actor.id) throw new AppError('invalid')
   await tx(ctx.db, async t => {
     // Prima l'organizzazione e poi le decisioni, come in tutte le altre azioni
-    await t.query('select 1 from organizations where id = $1 for share', [actor.org_id])
-    const { rowCount } = await t.query('select 1 from users where id = $1 and org_id = $2', [id, actor.org_id])
+    await t.query('select 1 from organizations where id = any($1) order by id for share', [actor.org_ids])
+    const { rowCount } = await t.query('select 1 from memberships where user_id = $1 and org_id = any($2)', [id, actor.org_ids])
     if (!rowCount) throw new AppError('not_found')
     await t.query('insert into blocks (user_id, blocked_id, created_at) values ($1, $2, $3) on conflict do nothing',
       [actor.id, id, ctx.now()])
-    await returnRequests(t, actor.id, id, actor.org_id, ctx.now())
+    await returnRequests(t, actor.id, id, actor.org_ids, ctx.now())
   })
   ctx.wake()
 }
@@ -33,7 +33,9 @@ type NewReport = { person: string; decision: string | null; category: (typeof CA
 /** Una segnalazione arriva a chi gestisce il server, non a chi ha creato l'organizzazione: potrebbe riguardare lui. */
 export async function report(ctx: Ctx, actor: Actor, r: NewReport) {
   const { rows } = await ctx.db.query<{ name: string; bio: string }>(
-    'select name, bio from users where id = $1 and org_id = $2', [r.person, actor.org_id])
+    
+    'select name, bio from users where id = $1 and exists (select 1 from memberships where user_id = $1 and org_id = any($2))',
+    [r.person, actor.org_ids])
   if (!rows[0] || r.person === actor.id) throw new AppError('not_found')
   // getDecision controlla anche che chi segnala la possa vedere
   const d = r.decision ? await getDecision(ctx, actor, r.decision) : null

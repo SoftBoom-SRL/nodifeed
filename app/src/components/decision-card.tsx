@@ -8,6 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { config, type CardAction } from '@/domain/config';
 import { swipeAction } from '@/domain/swipe';
 import { NO, YES } from '@/domain/types';
+import { useOrganizationName } from '@/state/hooks';
 import type { Item } from '@/state/store';
 import { fromLine, sender } from '@/ui/strings';
 import { font, ON_TINT, tint, useTheme } from '@/ui/theme';
@@ -43,6 +44,7 @@ export function DecisionCard({
 }) {
   const t = useTheme();
   const from = sender(d);
+  const organization = useOrganizationName(d);
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
   const [busy, setBusy] = useState(false);
@@ -127,11 +129,14 @@ export function DecisionCard({
         {next && <View style={[s.card, s.under, { backgroundColor: t.card }]} />}
         <GestureDetector gesture={pan}>
           <Animated.View style={[s.card, s.shadow, { backgroundColor: t.card }, cardStyle]}>
-            <View style={[s.head, { backgroundColor: color.bg, height: roomy ? height * 0.24 : 104 }]}>
+            <View style={[s.head, { backgroundColor: color.bg, height: roomy ? height * 0.24 : organization ? 128 : 104 }]}>
               <View style={roomy ? s.spotBig : s.spotSmall}>
                 <Spot who={from} size={roomy ? height * 0.23 : 84} />
               </View>
-              <T v="bold" color={ON_TINT} style={[s.from, { maxWidth: roomy ? '62%' : '68%' }]}>{fromLine(d, me)}</T>
+              <View style={[s.from, { maxWidth: roomy ? '62%' : '68%' }]}>
+                <T v="bold" color={ON_TINT} numberOfLines={roomy ? undefined : 2} style={s.fromText}>{fromLine(d, me)}</T>
+                {organization && <T v="small" color={ON_TINT} numberOfLines={1}>{organization}</T>}
+              </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Segnala o blocca" onPress={onMore} style={s.menu}>
                 <Icon name="more" size={24} width={3.4} color={ON_TINT} />
               </Pressable>
@@ -249,7 +254,8 @@ const s = StyleSheet.create({
   shadow: { boxShadow: '0 8px 28px rgba(28, 27, 45, 0.12)' },
   under: { ...StyleSheet.absoluteFill, opacity: 0.6, transformOrigin: 'bottom', transform: [{ translateY: 10 }, { scale: 0.93 }] },
   head: { overflow: 'hidden', justifyContent: 'center' },
-  from: { position: 'absolute', left: 22, top: 20, fontSize: 19, lineHeight: 25 },
+  from: { position: 'absolute', left: 22, top: 20 },
+  fromText: { fontSize: 19, lineHeight: 25 },
   menu: { position: 'absolute', left: 10, bottom: 4, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   spotBig: { position: 'absolute', right: -18, bottom: -34 },
   spotSmall: { position: 'absolute', right: 14, top: 10 },

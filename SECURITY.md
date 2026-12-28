@@ -23,7 +23,8 @@ Prova su un server installato da te, con dati finti: bastano pochi minuti con `d
 Sono scelte del progetto, descritte qui perché chi lo usa le conosca:
 
 - Un link di invito vale 7 giorni e per più persone: chi lo riceve può entrare finché non viene revocato.
-- Chi ha creato l'organizzazione può creare un link di rientro per chiunque ne faccia parte, quindi potrebbe entrare al suo posto. Quando il link viene usato gli altri telefoni della persona escono.
+- Chi ha creato l'organizzazione può creare un link di rientro per chiunque ne faccia parte, quindi potrebbe entrare al suo posto. Quando il link viene usato gli altri telefoni della persona escono. Non può farlo per chi sta anche in organizzazioni create da altri, e quando una persona rientrata così entra in un'altra organizzazione si chiudono tutti i suoi altri accessi e collegamenti.
+- Un assistente collegato vede tutte le organizzazioni della persona che lo ha collegato.
 - Chi gestisce il server può leggere le decisioni nel database: non sono cifrate da telefono a telefono.
 - Le notifiche passano da Expo e da Apple o Google. Con `PUSH_SHOW_CONTENT=no` non contengono domanda, scelta e motivo.
 - I limiti di tentativi stanno in memoria e valgono per una sola istanza del server.
