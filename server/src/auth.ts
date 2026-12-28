@@ -14,9 +14,11 @@ export type User = {
   timezone: string
   reminders: boolean
   reminder_hour: number
-  org_id: string | null
+  /** Le organizzazioni in cui si trova, dalla prima in cui è entrata. */
+  org_ids: string[]
 }
-export const USER_COLUMNS = 'u.id, u.name, u.bio, u.timezone, u.reminders, u.reminder_hour, u.org_id'
+export const USER_COLUMNS = `u.id, u.name, u.bio, u.timezone, u.reminders, u.reminder_hour,
+  array(select m.org_id::text from memberships m where m.user_id = u.id order by m.joined_at, m.org_id) org_ids`
 
 export async function openSession(ctx: Ctx, q: Queryable, userId: string) {
   const token = newToken('dls')
@@ -80,6 +82,7 @@ export const useAccessLink = (ctx: Ctx, token: string) =>
     if (!link) throw new AppError('wrong_code')
     // Il vecchio telefono è perso: non deve poter decidere. Così la persona si accorge anche di un link creato a sua insaputa
     if (link.kind !== 'self') await t.query('delete from sessions where user_id = $1', [link.user_id])
+    if (link.kind === 'owner') await t.query('update users set let_in = true where id = $1', [link.user_id])
     const session = await openSession(ctx, t, link.user_id)
     const user = await t.query<User>(`select ${USER_COLUMNS} from users u where u.id = $1`, [link.user_id])
     return { token: session, user: user.rows[0]! }

@@ -15,7 +15,7 @@ export function PassSheet({ d, onClose }: { d: Item; onClose: () => void }) {
   const people = useStore((s) => s.people);
   const [query, setQuery] = useState('');
   const [sending, setSending] = useState<string | null>(null);
-  const others = people.filter((p) => !p.is_me);
+  const others = people.filter((p) => !p.is_me && p.organizations.includes(d.organization.id));
   const q = query.trim().toLowerCase();
   const found = others.filter((p) => p.name.toLowerCase().includes(q) || p.bio.toLowerCase().includes(q));
 

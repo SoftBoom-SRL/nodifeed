@@ -3,11 +3,11 @@ import { createMcpHandler, McpServer, requireBearerAuth, type AuthInfo } from '@
 import * as z from 'zod'
 import { USER_COLUMNS, type User } from './auth.js'
 import type { Ctx } from './ctx.js'
-import { createDecision, listInbox, listSent, markInboxRead, withdraw, type Decision } from './decisions.js'
+import { createDecision, listInbox, listSent, markInboxRead, withdraw, type Actor, type Decision } from './decisions.js'
 import { AppError } from './errors.js'
 import { createLimiter, type Limiter } from './limit.js'
 import { mcpUrl, SCOPE, verifyAccessToken } from './oauth.js'
-import { listPeople, matchPeople, requireActor, type Person } from './people.js'
+import { listOrganizations, listPeople, matchOrganizations, matchPeople, requireActor, type Person } from './people.js'
 import { HOUR } from './util.js'
 
 /** Per persona, in un'ora. Un modello che va in ciclo non deve riempire di notifiche il telefono dei colleghi. */
@@ -18,6 +18,7 @@ const INSTRUCTIONS = `${APP_NAME} manda una decisione alla persona dell'organizz
 
 - Quando il lavoro arriva a una scelta che non spetta all'utente, o che l'utente non sa o non vuole fare, non scegliere tu e non insistere con lui: proponi di farla decidere a un collega e chiedi a chi mandarla. Se ti serve capire chi c'è, usa list_people.
 - Usa send_decision quando l'utente dice a chi far decidere. Il destinatario lo sceglie sempre l'utente: se non lo dice, chiediglielo.
+- Se l'utente sta in più organizzazioni, ogni persona e ogni richiesta dice a quale appartiene. Non portare nel testo di una richiesta informazioni che riguardano un'altra organizzazione, se l'utente non lo chiede.
 - Scrivi una domanda sola, breve e comprensibile a chi non ha letto la chat. Nel contesto metti solo ciò che serve per decidere.
 - Non decidere mai al posto della persona e non dare per scontata la risposta. Può arrivare anche dopo giorni.
 - Per sapere se qualcuno ha risposto usa check_inbox. Dopo aver usato una risposta, segnala con mark_inbox_read.
@@ -32,6 +33,7 @@ const text = (max: number) => z.string().trim().min(1).max(max)
 /** Le decisioni come servono a un modello: nomi e parole, senza i dettagli dell'interfaccia. */
 const brief = (d: Decision) => ({
   id: d.id,
+  organization: d.organization.name,
   question: d.question,
   context: d.context,
   options: d.options.map(o => o.label),
@@ -44,7 +46,7 @@ const brief = (d: Decision) => ({
   sent_at: d.created_at,
 })
 
-const candidate = (p: Person) => `- ${p.name}${p.bio ? `: ${p.bio.replace(/\s+/g, ' ').slice(0, 140)}` : ''} (id ${p.id})`
+const candidate = (p: Person, where: string) => `- ${p.name}${where && ` di ${where}`}${p.bio ? `: ${p.bio.replace(/\s+/g, ' ').slice(0, 140)}` : ''} (id ${p.id})`
 
 function build(ctx: Ctx, auth: AuthInfo, limit: Limiter) {
   const { userId, clientName } = auth.extra as { userId: string; clientName: string }
@@ -57,6 +59,7 @@ function build(ctx: Ctx, auth: AuthInfo, limit: Limiter) {
     if (!rows[0]) throw new AppError('unauthorized')
     return requireActor(rows[0])
   }
+  const orgNames = async (me: Actor) => new Map((await listOrganizations(ctx, me)).map(o => [o.id, o.name]))
   /** Gli errori previsti tornano al modello come testo; gli altri non rivelano dettagli interni. */
   const run = async (fn: () => Promise<{ data: Record<string, unknown>; say?: string }>) => {
     try {
@@ -71,13 +74,14 @@ function build(ctx: Ctx, auth: AuthInfo, limit: Limiter) {
 
   server.registerTool('list_people', {
     title: 'Persone',
-    description: 'Elenca le persone dell’organizzazione con la scheda che ognuna ha scritto su di sé.',
+    description: 'Elenca le persone delle organizzazioni dell’utente, con la scheda che ognuna ha scritto su di sé.',
     inputSchema: z.object({}),
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta,
   }, () => run(async () => {
-    const people = await listPeople(ctx, await actor())
-    return { data: { people: people.map(({ id, name, bio, is_me }) => ({ id, name, about: bio, is_me })) } }
+    const me = await actor()
+    const [people, names] = [await listPeople(ctx, me), await orgNames(me)]
+    return { data: { people: people.map(p => ({ id: p.id, name: p.name, about: p.bio, is_me: p.is_me, organizations: p.organizations.map(o => names.get(o)!) })) } }
   }))
 
   server.registerTool('send_decision', {
@@ -85,6 +89,7 @@ function build(ctx: Ctx, auth: AuthInfo, limit: Limiter) {
     description: 'Manda una decisione a una persona, che riceve subito una notifica sul telefono. Senza options la risposta è Sì o No. Se il nome non esiste o è ambiguo non invia nulla e restituisce i candidati.',
     inputSchema: z.object({
       to: text(100).describe('Nome o id della persona indicata dall’utente'),
+      organization: text(100).optional().describe('Nome o id dell’organizzazione. Serve solo se l’utente sta in più di una e la persona è in più di una di queste'),
       question: text(200).describe('Una sola domanda, chiara anche per chi non ha letto la chat'),
       context: z.string().trim().max(1000).default('').describe('Ciò che serve per decidere, in poche righe. Solo testo; i link si possono aprire'),
       options: z.array(z.object({
@@ -100,15 +105,23 @@ function build(ctx: Ctx, auth: AuthInfo, limit: Limiter) {
     const labels = input.options?.map(o => o.label.toLowerCase()) ?? []
     if (new Set(labels).size !== labels.length) throw new AppError('invalid', 'Due opzioni hanno lo stesso testo.')
     if ((input.options?.filter(o => o.recommended).length ?? 0) > 1) throw new AppError('invalid', 'Si può consigliare una sola opzione.')
-    const people = await listPeople(ctx, me)
+    const names = await orgNames(me)
+    const orgs = input.organization === undefined ? me.org_ids : matchOrganizations(names, input.organization)
+    if (!orgs.length) throw new AppError('invalid', `Non ho inviato nulla: l’utente non è in “${input.organization}”. Le sue organizzazioni sono: ${[...names.values()].join(', ')}.`)
+    const people = (await listPeople(ctx, me)).filter(p => p.organizations.some(o => orgs.includes(o)))
     const found = matchPeople(people, input.to)
+    const where = (p: Person) => names.size > 1 ? p.organizations.map(o => names.get(o)).join(' e ') : ''
     if (found.length !== 1) {
       throw new AppError('invalid', found.length
-        ? `Non ho inviato nulla: “${input.to}” può essere più di una persona. Chiedi all’utente quale intende.\n${found.map(candidate).join('\n')}`
+        ? `Non ho inviato nulla: “${input.to}” può essere più di una persona. Chiedi all’utente quale intende.\n${found.map(p => candidate(p, where(p))).join('\n')}`
         : `Non ho inviato nulla: “${input.to}” non è nell’organizzazione. Le persone sono: ${people.map(p => p.name).join(', ')}.`)
     }
+    const shared = found[0]!.organizations.filter(o => orgs.includes(o))
+    if (shared.length > 1) {
+      throw new AppError('invalid', `Non ho inviato nulla: ${found[0]!.name} è in più organizzazioni dell’utente. Chiedigli per quale vale la richiesta e indicala in organization.\n${shared.map(o => `- ${names.get(o)} (id ${o})`).join('\n')}`)
+    }
     limit(`send:${me.id}`, MAX_SENT, HOUR)
-    const { decision, duplicate } = await createDecision(ctx, me, {
+    const { decision, duplicate } = await createDecision(ctx, { id: me.id, org_id: shared[0]! }, {
       to: found[0]!.id, question: input.question, context: input.context,
       options: input.options ?? null, source: sourceName(clientName),
     })
@@ -116,7 +129,7 @@ function build(ctx: Ctx, auth: AuthInfo, limit: Limiter) {
       data: { decision: brief(decision), already_sent: duplicate },
       say: duplicate
         ? `Questa richiesta era già stata mandata e aspetta ${decision.assignee.name}. Id: ${decision.id}`
-        : `Mandata a ${decision.assignee.name}. La risposta arriverà nella inbox. Id: ${decision.id}`,
+        : `Mandata a ${decision.assignee.name}${names.size > 1 ? ` di ${decision.organization.name}` : ''}. La risposta arriverà nella inbox. Id: ${decision.id}`,
     }
   }))
 

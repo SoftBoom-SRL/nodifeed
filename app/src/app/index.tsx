@@ -17,7 +17,7 @@ import { sender } from '@/ui/strings';
 import { useTheme } from '@/ui/theme';
 
 export default function Index() {
-  const inside = useStore((s) => s.status === 'in' && !!s.me?.organization && s.consent);
+  const inside = useStore((s) => s.status === 'in' && !!s.me?.organizations.length && s.consent && !s.link);
   return inside ? <Home /> : <Entry />;
 }
 

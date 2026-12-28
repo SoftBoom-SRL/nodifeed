@@ -19,6 +19,7 @@ export type Decision = {
   kind: 'yes_no' | 'choice'
   options: Option[]
   source: string
+  organization: Ref
   requester: Ref
   assignee: Ref
   path: { from: Ref; to: Ref; at: string }[]
@@ -50,8 +51,10 @@ export type Row = {
   final_at: Date | null
 }
 type Pass = { id: string; decision_id: string; from_id: string; to_id: string; at: Date; undo_until: Date }
-/** Chi agisce, con l'organizzazione in cui si trova. */
-export type Actor = { id: string; org_id: string }
+/** Chi agisce, con tutte le organizzazioni in cui si trova. */
+export type Actor = { id: string; org_ids: string[] }
+/** Chi agisce dentro una sola organizzazione. */
+export type Member = { id: string; org_id: string }
 
 const YES_NO: Option[] = ['Sì', 'No'].map(label => ({ label, detail: '', recommended: false }))
 export const GONE = 'Utente eliminato'
@@ -80,6 +83,8 @@ async function present(q: Queryable, rows: Row[], me: string, now: Date): Promis
     'select id, name, deleted_at from users where id = any($1)', [[...ids]])
   const names = new Map(people.rows.map(p => [p.id, p.deleted_at ? GONE : p.name ?? GONE]))
   const ref = (id: string): Ref => ({ id, name: names.get(id) ?? GONE })
+  const orgs = await q.query<Ref>('select id, name from organizations where id = any($1)', [[...new Set(rows.map(r => r.org_id))]])
+  const orgNames = new Map(orgs.rows.map(o => [o.id, o.name]))
 
   return rows.map(d => {
     const passes = all.filter(p => p.decision_id === d.id)
@@ -108,6 +113,7 @@ async function present(q: Queryable, rows: Row[], me: string, now: Date): Promis
       kind: d.kind,
       options: d.options,
       source: d.source,
+      organization: { id: d.org_id, name: orgNames.get(d.org_id) ?? '' },
       requester: ref(d.requester_id),
       assignee: ref(d.assignee_id),
       path: passes.map(p => ({ from: ref(p.from_id), to: ref(p.to_id), at: p.at.toISOString() })),
@@ -135,7 +141,7 @@ const presentOne = async (q: Queryable, d: Row, me: string, now: Date) => (await
 /** Blocca la decisione fino a fine transazione: due azioni insieme passano una dopo l'altra. */
 async function lock(t: Tx, id: string, actor: Actor): Promise<Row> {
   if (!UUID.test(id)) throw new AppError('not_found')
-  const { rows } = await t.query<Row>('select * from decisions where id = $1 and org_id = $2 for update', [id, actor.org_id])
+  const { rows } = await t.query<Row>('select * from decisions where id = $1 and org_id = any($2) for update', [id, actor.org_ids])
   const d = rows[0]
   if (!d) throw new AppError('not_found')
   // Il controllo viene dopo il lock, per leggere i passaggi già confermati dagli altri
@@ -152,7 +158,7 @@ const log = (t: Tx, decisionId: string, actorId: string, type: string, at: Date,
 async function assertMembers(t: Tx, orgId: string, ids: string[]) {
   await t.query('select 1 from organizations where id = $1 for share', [orgId])
   const { rows } = await t.query<{ n: number }>(
-    'select count(*)::int n from users where org_id = $1 and id = any($2)', [orgId, [...new Set(ids)]])
+    'select count(*)::int n from memberships where org_id = $1 and user_id = any($2)', [orgId, [...new Set(ids)]])
   return rows[0]!.n === new Set(ids).size
 }
 
@@ -164,7 +170,7 @@ async function assertNotBlocked(t: Tx, to: string, from: string[]) {
 
 export type NewDecision = { to: string; question: string; context: string; options: Option[] | null; source: string }
 
-export async function insertDecision(t: Tx, actor: Actor, n: NewDecision, now: Date, notifyAt: Date): Promise<Row> {
+export async function insertDecision(t: Tx, actor: Member, n: NewDecision, now: Date, notifyAt: Date): Promise<Row> {
   const { rows } = await t.query<Row>(
     `insert into decisions (org_id, requester_id, assignee_id, assigned_at, source, question, context, kind, options, created_at, updated_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $4, $4) returning *`,
@@ -176,7 +182,7 @@ export async function insertDecision(t: Tx, actor: Actor, n: NewDecision, now: D
   return d
 }
 
-export async function createDecision(ctx: Ctx, actor: Actor, n: NewDecision): Promise<{ decision: Decision; duplicate: boolean }> {
+export async function createDecision(ctx: Ctx, actor: Member, n: NewDecision): Promise<{ decision: Decision; duplicate: boolean }> {
   const result = await tx(ctx.db, async t => {
     if (!(await assertMembers(t, actor.org_id, [actor.id, n.to]))) {
       throw new AppError('not_found', 'Questa persona non è nell’organizzazione.')
@@ -296,7 +302,12 @@ export const pass = (ctx: Ctx, actor: Actor, id: string, to: string) => {
     await log(t, id, actor.id, 'passed', now, { to })
     await enqueue(t, to, 'passed', id, now)
     // Prima l'organizzazione e poi la decisione, nello stesso ordine di `removeMember`: niente deadlock
-  }, async t => { ok = await assertMembers(t, actor.org_id, [actor.id, to]) })
+  }, async t => {
+    if (!UUID.test(id)) return
+    // L'organizzazione è quella della decisione e non cambia mai: si può leggere prima del lock
+    const { rows } = await t.query<{ org_id: string }>('select org_id from decisions where id = $1', [id])
+    ok = !!rows[0] && await assertMembers(t, rows[0].org_id, [actor.id, to])
+  })
 }
 
 export const undoPass = (ctx: Ctx, actor: Actor, id: string) =>
@@ -319,10 +330,10 @@ async function returnToRequester(t: Tx, d: Row, from: string, now: Date) {
 }
 
 /** Le richieste aperte di chi viene bloccato tornano a lui. */
-export async function returnRequests(t: Tx, from: string, requester: string, orgId: string, now: Date) {
+export async function returnRequests(t: Tx, from: string, requester: string, orgIds: string[], now: Date) {
   const { rows } = await t.query<Row>(
-    `select * from decisions where org_id = $1 and assignee_id = $2 and requester_id = $3 and outcome_type is null
-     order by id for update`, [orgId, from, requester])
+    `select * from decisions where org_id = any($1) and assignee_id = $2 and requester_id = $3 and outcome_type is null
+     order by id for update`, [orgIds, from, requester])
   for (const d of rows) await returnToRequester(t, d, from, now)
 }
 
@@ -353,15 +364,15 @@ export async function releaseDecisions(t: Tx, userId: string, orgId: string, now
 export async function getDecision(ctx: Ctx, actor: Actor, id: string): Promise<Decision> {
   if (!UUID.test(id)) throw new AppError('not_found')
   const { rows } = await ctx.db.query<Row>(
-    `select d.* from decisions d where d.id = $2 and d.org_id = $3 and ${INVOLVED}`, [actor.id, id, actor.org_id])
+    `select d.* from decisions d where d.id = $2 and d.org_id = any($3) and ${INVOLVED}`, [actor.id, id, actor.org_ids])
   if (!rows[0]) throw new AppError('not_found')
   return presentOne(ctx.db, rows[0], actor.id, ctx.now())
 }
 
 export async function listTodo(ctx: Ctx, actor: Actor) {
   const { rows } = await ctx.db.query<Row>(
-    'select * from decisions where assignee_id = $1 and org_id = $2 and outcome_type is null order by assigned_at, id',
-    [actor.id, actor.org_id])
+    'select * from decisions where assignee_id = $1 and org_id = any($2) and outcome_type is null order by assigned_at, id',
+    [actor.id, actor.org_ids])
   return present(ctx.db, rows, actor.id, ctx.now())
 }
 
@@ -375,10 +386,10 @@ export async function listHistory(ctx: Ctx, actor: Actor, limit: number, cursor?
     id = c
   }
   const { rows } = await ctx.db.query<Row>(
-    `select d.* from decisions d where d.org_id = $2 and ${INVOLVED}
+    `select d.* from decisions d where d.org_id = any($2) and ${INVOLVED}
        and not (d.assignee_id = $1 and d.outcome_type is null)
        and ($3::timestamptz is null or (d.updated_at, d.id) < ($3, $4::uuid))
-     order by d.updated_at desc, d.id desc limit $5`, [actor.id, actor.org_id, at, id, limit + 1])
+     order by d.updated_at desc, d.id desc limit $5`, [actor.id, actor.org_ids, at, id, limit + 1])
   const page = rows.slice(0, limit)
   const last = page.at(-1)
   return {
@@ -391,25 +402,25 @@ export async function listHistory(ctx: Ctx, actor: Actor, limit: number, cursor?
 /** Richieste mandate da una persona, per l'MCP. */
 export async function listSent(ctx: Ctx, actor: Actor, which: 'open' | 'closed' | 'all', limit: number) {
   const { rows } = await ctx.db.query<Row>(
-    `select * from decisions where requester_id = $1 and org_id = $2
+    `select * from decisions where requester_id = $1 and org_id = any($2)
        and ($3 = 'all' or (coalesce(final_at, 'infinity') <= $4) = ($3 = 'closed'))
-     order by updated_at desc, id desc limit $5`, [actor.id, actor.org_id, which, ctx.now(), limit])
+     order by updated_at desc, id desc limit $5`, [actor.id, actor.org_ids, which, ctx.now(), limit])
   return present(ctx.db, rows, actor.id, ctx.now())
 }
 
 /** Risposte definitive non ancora segnate come lette, dalla più vecchia. */
 export async function listInbox(ctx: Ctx, actor: Actor, limit: number) {
   const { rows } = await ctx.db.query<Row>(
-    `select * from decisions where requester_id = $1 and org_id = $2 and outcome_type = 'answered'
+    `select * from decisions where requester_id = $1 and org_id = any($2) and outcome_type = 'answered'
        and final_at <= $3 and inbox_read_at is null order by final_at, id limit $4`,
-    [actor.id, actor.org_id, ctx.now(), limit])
+    [actor.id, actor.org_ids, ctx.now(), limit])
   return present(ctx.db, rows, actor.id, ctx.now())
 }
 
 export async function markInboxRead(ctx: Ctx, actor: Actor, ids: string[]) {
   const r = await ctx.db.query(
-    `update decisions set inbox_read_at = $3 where requester_id = $1 and org_id = $2 and id = any($4)
+    `update decisions set inbox_read_at = $3 where requester_id = $1 and org_id = any($2) and id = any($4)
        and outcome_type = 'answered' and final_at <= $3 and inbox_read_at is null`,
-    [actor.id, actor.org_id, ctx.now(), ids])
+    [actor.id, actor.org_ids, ctx.now(), ids])
   return r.rowCount ?? 0
 }

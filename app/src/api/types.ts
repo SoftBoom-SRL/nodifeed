@@ -21,10 +21,11 @@ export interface Api {
 
   createOrganization(name: string): Promise<Me>;
   acceptInvite(token: string): Promise<Me>;
-  leaveOrganization(): Promise<void>;
-  createInvite(): Promise<Invite>;
+  leaveOrganization(organizationId: string): Promise<void>;
+  createInvite(organizationId: string): Promise<Invite>;
+  /** I colleghi di tutte le aziende. */
   people(): Promise<Person[]>;
-  removePerson(id: string): Promise<void>;
+  removePerson(id: string, organizationId: string): Promise<void>;
   /** Le sue richieste aperte tornano a lui e non ne arrivano altre. */
   block(personId: string): Promise<void>;
   unblock(personId: string): Promise<void>;

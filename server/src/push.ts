@@ -96,6 +96,8 @@ type Due = {
   requester: string | null
   decider: string | null
   passer: string | null
+  /** Solo per chi sta in più organizzazioni. */
+  organization: string | null
   todo: number
 }
 
@@ -180,8 +182,10 @@ export async function sendDue(ctx: Ctx, push: Push): Promise<number> {
        d.outcome_type, d.outcome_option, d.outcome_reason, d.requester_id, r.name requester, o.name decider,
        (select u.name from passes p join users u on u.id = p.from_id
         where p.decision_id = d.id and p.undone_at is null order by p.id desc limit 1) passer,
-       (select count(*)::int from decisions x join users me on me.id = n.user_id
-        where x.assignee_id = n.user_id and x.org_id = me.org_id and x.outcome_type is null) todo
+       (select g.name from organizations g where g.id = d.org_id
+          and (select count(*) from memberships m where m.user_id = n.user_id) > 1) organization,
+       (select count(*)::int from decisions x join memberships m on m.org_id = x.org_id and m.user_id = x.assignee_id
+        where x.assignee_id = n.user_id and x.outcome_type is null) todo
      from notifications n left join decisions d on d.id = n.decision_id
        left join users r on r.id = d.requester_id left join users o on o.id = d.outcome_by
      where n.id = any($1) order by n.id`, [ids])
@@ -202,6 +206,7 @@ export async function sendDue(ctx: Ctx, push: Push): Promise<number> {
         m: {
           to: d.token,
           ...text,
+          title: n.organization ? `${text.title} · ${n.organization}` : text.title,
           data: { type: n.type, ...(n.decision_id ? { decision_id: n.decision_id } : {}) },
           // Se un invio viene ripetuto, il telefono sostituisce la notifica invece di mostrarne due
           collapseId: key,
@@ -254,13 +259,13 @@ export async function queueReminders(ctx: Ctx) {
   const { rowCount } = await ctx.db.query(
     `with due as (
        update users u set last_reminder_on = ($1::timestamptz at time zone u.timezone)::date
-       where u.reminders and u.org_id is not null
+       where u.reminders
          and extract(isodow from $1::timestamptz at time zone u.timezone) < 6
          and extract(hour from $1::timestamptz at time zone u.timezone) between u.reminder_hour and 17
          and u.last_reminder_on is distinct from ($1::timestamptz at time zone u.timezone)::date
          -- Una richiesta appena arrivata ha già la sua notifica
-         and exists (select 1 from decisions d where d.assignee_id = u.id and d.org_id = u.org_id
-                     and d.outcome_type is null and d.assigned_at < $2)
+         and exists (select 1 from decisions d join memberships m on m.org_id = d.org_id and m.user_id = d.assignee_id
+                     where d.assignee_id = u.id and d.outcome_type is null and d.assigned_at < $2)
        returning u.id)
      insert into notifications (user_id, type, send_after) select id, 'reminder', $1 from due`,
     [now, after(now, -3 * HOUR)])
