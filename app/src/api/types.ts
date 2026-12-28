@@ -1,4 +1,4 @@
-import type { Connection, Decision, Me, Person } from '@/domain/types';
+import type { Connection, Decision, Me, Person, Report } from '@/domain/types';
 
 export type Session = {
   server: string;
@@ -25,6 +25,10 @@ export interface Api {
   createInvite(): Promise<Invite>;
   people(): Promise<Person[]>;
   removePerson(id: string): Promise<void>;
+  /** Le sue richieste aperte tornano a lui e non ne arrivano altre. */
+  block(personId: string): Promise<void>;
+  unblock(personId: string): Promise<void>;
+  report(report: Report): Promise<void>;
 
   /** Un link per entrare da un altro telefono: subito, oppure da tenere da parte. */
   accessLink(permanent: boolean): Promise<AccessLink>;

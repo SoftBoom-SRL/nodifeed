@@ -156,7 +156,25 @@ async function assertMembers(t: Tx, orgId: string, ids: string[]) {
   return rows[0]!.n === new Set(ids).size
 }
 
+/** Chi ha bloccato una persona non riceve le sue richieste, nemmeno se gliele passa un altro. */
+async function assertNotBlocked(t: Tx, to: string, from: string[]) {
+  const { rowCount } = await t.query('select 1 from blocks where user_id = $1 and blocked_id = any($2)', [to, from])
+  if (rowCount) throw new AppError('not_allowed', 'Questa persona ha scelto di non ricevere queste richieste.')
+}
+
 export type NewDecision = { to: string; question: string; context: string; options: Option[] | null; source: string }
+
+export async function insertDecision(t: Tx, actor: Actor, n: NewDecision, now: Date, notifyAt: Date): Promise<Row> {
+  const { rows } = await t.query<Row>(
+    `insert into decisions (org_id, requester_id, assignee_id, assigned_at, source, question, context, kind, options, created_at, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $4, $4) returning *`,
+    [actor.org_id, actor.id, n.to, now, n.source, n.question, n.context, n.options ? 'choice' : 'yes_no',
+      JSON.stringify(n.options ?? YES_NO)])
+  const d = rows[0]!
+  await log(t, d.id, actor.id, 'created', now, { to: n.to })
+  await enqueue(t, n.to, 'request', d.id, notifyAt)
+  return d
+}
 
 export async function createDecision(ctx: Ctx, actor: Actor, n: NewDecision): Promise<{ decision: Decision; duplicate: boolean }> {
   const result = await tx(ctx.db, async t => {
@@ -174,14 +192,8 @@ export async function createDecision(ctx: Ctx, actor: Actor, n: NewDecision): Pr
       [actor.id, actor.org_id, n.question, n.context, after(now, -DUPLICATE_WINDOW), n.to, JSON.stringify(n.options ?? YES_NO)])
     if (same.rows[0]) return { decision: await presentOne(t, same.rows[0], actor.id, now), duplicate: true }
 
-    const { rows } = await t.query<Row>(
-      `insert into decisions (org_id, requester_id, assignee_id, assigned_at, source, question, context, kind, options, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $4, $4) returning *`,
-      [actor.org_id, actor.id, n.to, now, n.source, n.question, n.context, n.options ? 'choice' : 'yes_no',
-        JSON.stringify(n.options ?? YES_NO)])
-    const d = rows[0]!
-    await log(t, d.id, actor.id, 'created', now, { to: n.to })
-    await enqueue(t, n.to, 'request', d.id, now)
+    await assertNotBlocked(t, n.to, [actor.id])
+    const d = await insertDecision(t, actor, n, now, now)
     return { decision: await presentOne(t, d, actor.id, now), duplicate: false }
   })
   ctx.wake()
@@ -276,6 +288,7 @@ export const pass = (ctx: Ctx, actor: Actor, id: string, to: string) => {
     if (d.assignee_id !== actor.id) throw new AppError('not_allowed', 'Questa richiesta ora aspetta un’altra persona.')
     if (to === actor.id) throw new AppError('invalid', 'Scegli un’altra persona.')
     if (!ok) throw new AppError('not_found', 'Questa persona non è nell’organizzazione.')
+    await assertNotBlocked(t, to, [actor.id, d.requester_id])
     await t.query('insert into passes (decision_id, from_id, to_id, at, undo_until) values ($1, $2, $3, $4, $5)',
       [id, actor.id, to, now, after(now, UNDO_WINDOW)])
     await t.query('update decisions set assignee_id = $2, assigned_at = $3, updated_at = $3 where id = $1', [id, to, now])
@@ -296,6 +309,23 @@ export const undoPass = (ctx: Ctx, actor: Actor, id: string) =>
     await log(t, id, actor.id, 'pass_undone', now, { to: last.to_id })
   })
 
+async function returnToRequester(t: Tx, d: Row, from: string, now: Date) {
+  await t.query('insert into passes (decision_id, from_id, to_id, at, undo_until) values ($1, $2, $3, $4, $4)',
+    [d.id, from, d.requester_id, now])
+  await t.query('update decisions set assignee_id = requester_id, assigned_at = $2, updated_at = $2 where id = $1', [d.id, now])
+  await unqueue(t, d.id, ['request', 'passed'])
+  await log(t, d.id, from, 'returned', now, { to: d.requester_id })
+  await enqueue(t, d.requester_id, 'returned', d.id, now)
+}
+
+/** Le richieste aperte di chi viene bloccato tornano a lui. */
+export async function returnRequests(t: Tx, from: string, requester: string, orgId: string, now: Date) {
+  const { rows } = await t.query<Row>(
+    `select * from decisions where org_id = $1 and assignee_id = $2 and requester_id = $3 and outcome_type is null
+     order by id for update`, [orgId, from, requester])
+  for (const d of rows) await returnToRequester(t, d, from, now)
+}
+
 /**
  * Sistema le decisioni di chi lascia l'organizzazione, che va già bloccata da chi chiama.
  * Le sue richieste aperte si ritirano; quelle che aspettavano lui tornano a chi le ha mandate.
@@ -315,12 +345,7 @@ export async function releaseDecisions(t: Tx, userId: string, orgId: string, now
       await t.query('update decisions set final_at = $2 where id = $1', [d.id, now])
       await t.query('update notifications set send_after = $2 where decision_id = $1 and done_at is null', [d.id, now])
     } else {
-      await t.query('insert into passes (decision_id, from_id, to_id, at, undo_until) values ($1, $2, $3, $4, $4)',
-        [d.id, userId, d.requester_id, now])
-      await t.query('update decisions set assignee_id = requester_id, assigned_at = $2, updated_at = $2 where id = $1', [d.id, now])
-      await unqueue(t, d.id, ['request', 'passed'])
-      await log(t, d.id, userId, 'returned', now, { to: d.requester_id })
-      await enqueue(t, d.requester_id, 'returned', d.id, now)
+      await returnToRequester(t, d, userId, now)
     }
   }
 }

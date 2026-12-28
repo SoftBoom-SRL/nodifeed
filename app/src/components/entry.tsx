@@ -13,6 +13,7 @@ import { store } from '@/state/store';
 import { ON_TINT, tint, useTheme } from '@/ui/theme';
 
 import { Button, Field, Spot, T } from './base';
+import { LegalLinks } from './legal';
 
 const HEAD = tint('');
 
@@ -119,6 +120,7 @@ function Welcome() {
       ) : (
         <Button title="Prova con dati di esempio" kind="text" onPress={() => void store.signIn(demoSession)} />
       )}
+      <LegalLinks />
     </Page>
   );
 }
@@ -222,6 +224,7 @@ function Join({ server, token }: { server: string; token: string }) {
 }
 
 function Consent() {
+  const server = useStore((x) => x.session?.server);
   const { busy, error, run } = useStep();
   return (
     <Page title="Cosa leggono gli assistenti AI" error={error}>
@@ -229,6 +232,9 @@ function Consent() {
       <T>• la tua scheda personale, cioè nome e di cosa ti occupi;</T>
       <T>• le tue risposte alle loro richieste e i motivi che scrivi.</T>
       <T>Gli assistenti sono servizi di altre aziende, come Anthropic e OpenAI. Non decidono mai al posto tuo.</T>
+      <T v="bold" style={s.gap}>Regole per tutti</T>
+      <T>Niente insulti, molestie o contenuti illegali. Puoi segnalare una richiesta e bloccare chi l’ha mandata. Continuando accetti le condizioni d’uso e confermi di aver letto la privacy.</T>
+      <LegalLinks server={server} />
       <Button title="Accetto e continuo" busy={busy} onPress={() => void run(() => store.acceptConsent())} />
       <Button title="Non accetto, esci" kind="text" onPress={() => void store.logout()} />
     </Page>
@@ -241,4 +247,5 @@ const s = StyleSheet.create({
   head: { minHeight: 210, justifyContent: 'flex-end', padding: 22, overflow: 'hidden' },
   spot: { position: 'absolute', right: -40, top: -60 },
   body: { padding: 22, gap: 14 },
+  gap: { marginTop: 8 },
 });

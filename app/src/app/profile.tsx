@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api';
 import { Button, Field, IconButton, Sheet, Spot, T } from '@/components/base';
+import { LegalLinks, LicensesSheet } from '@/components/legal';
 import { ConnectSheet, PeopleSheet } from '@/components/access';
 import { APP_NAME } from '@/domain/brand';
 import { sendDemoNotification } from '@/notifications';
@@ -19,12 +20,13 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 export default function Profile() {
   const t = useTheme();
   const me = useStore((s) => s.me);
-  const demo = useStore((s) => s.session?.server === 'demo');
+  const server = useStore((s) => s.session?.server);
+  const demo = server === 'demo';
   const [bio, setBio] = useState(me?.bio ?? '');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [open, setOpen] = useState<'connect' | 'people' | null>(null);
+  const [open, setOpen] = useState<'connect' | 'people' | 'licenses' | null>(null);
   const inside = !!me?.organization;
 
   useEffect(() => {
@@ -136,7 +138,7 @@ export default function Profile() {
               )}
               <Button title="Invita un collega" busy={busy === 'invite'} onPress={() => void invite()} />
               <Button title="Collega Claude o ChatGPT" kind="soft" onPress={() => setOpen('connect')} />
-              {me.organization.is_owner && <Button title="Persone" kind="soft" onPress={() => setOpen('people')} />}
+              <Button title="Persone" kind="soft" onPress={() => setOpen('people')} />
               <Button title="Aggiungi un altro telefono" kind="soft" busy={busy === 'phone'} onPress={() => void link(false)} />
             </>
           )}
@@ -178,10 +180,12 @@ export default function Profile() {
               </>
             )}
           </View>
+          <LegalLinks server={demo ? undefined : server} onLicenses={() => setOpen('licenses')} />
         </ScrollView>
       </KeyboardAvoidingView>
       {open === 'connect' && <ConnectSheet onClose={() => setOpen(null)} />}
       {open === 'people' && <PeopleSheet onClose={() => setOpen(null)} />}
+      {open === 'licenses' && <LicensesSheet onClose={() => setOpen(null)} />}
       {ask && (
         <Sheet title={ask.title} onClose={() => setAsk(null)}>
           <T>{ask.text}</T>

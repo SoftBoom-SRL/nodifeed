@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       cosa:
-        description: Aggiornamento per chi ha già l'app, o nuova versione su TestFlight
+        description: Aggiornamento per chi ha già l'app, o nuova versione per iPhone o Android
         type: choice
-        options: [aggiornamento, testflight]
+        options: [aggiornamento, testflight, android-prova, google-play]
         default: aggiornamento
 
 permissions:
@@ -31,8 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - run: npm ci
       - run: npm run typecheck
@@ -47,3 +47,15 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: npx --yes eas-cli@28.5.0 build -p ios --profile production --auto-submit --non-interactive
+      # Un APK da installare sul telefono: il link compare nel progetto su expo.dev
+      - name: Android, di prova
+        if: inputs.cosa == 'android-prova'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@28.5.0 build -p android --profile preview --non-interactive
+      # Va nel test interno, in bozza: la pubblicazione si conferma in Play Console
+      - name: Google Play
+        if: inputs.cosa == 'google-play'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@28.5.0 build -p android --profile production --auto-submit --non-interactive

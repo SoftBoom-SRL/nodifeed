@@ -43,9 +43,9 @@ export function UndoBar({ d, onEdit }: { d: Item; onEdit: (d: Item) => void }) {
   );
 }
 
-export function Small({ title, color, onPress, disabled }: { title: string; color: string; onPress: () => void; disabled?: boolean }) {
+export function Small({ title, color, onPress, disabled, link }: { title: string; color: string; onPress: () => void; disabled?: boolean; link?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={({ pressed }) => [s.small, { opacity: pressed || disabled ? 0.5 : 1 }]}>
+    <Pressable accessibilityRole={link ? 'link' : 'button'} onPress={onPress} disabled={disabled} style={({ pressed }) => [s.small, { opacity: pressed || disabled ? 0.5 : 1 }]}>
       <T v="bold" color={color} style={s.underline}>{title}</T>
     </Pressable>
   );

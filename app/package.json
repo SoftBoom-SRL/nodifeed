@@ -54,6 +54,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "eas": "node scripts/eas.mjs",
+    "licenses": "node scripts/licenses.mjs",
     "testflight": "node scripts/eas.mjs build -p ios --submit"
   },
   "private": true,

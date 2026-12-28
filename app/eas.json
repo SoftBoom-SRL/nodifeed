@@ -25,6 +25,10 @@
       "ios": {
         "language": "it",
         "ascAppId": "6851717202"
+      },
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
       }
     }
   }

@@ -71,11 +71,25 @@ Chiunque conosca l'indirizzo può creare una sua organizzazione sul tuo server. 
 | `PUSH` | | `expo` manda le notifiche vere, `log` le scrive nei log |
 | `EXPO_ACCESS_TOKEN` | se richiesto da Expo | Protegge l'invio delle notifiche |
 | `PUSH_SHOW_CONTENT` | | `no` toglie domanda, scelta e motivo dalle notifiche |
+| `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `SUPPORT_EMAIL` | per aprirlo ad altri | Chi gestisce il server e come contattarlo. Compaiono in `/privacy`, `/terms`, `/support` e `/delete-account`: rileggi i testi in `src/legal.ts` e controlla che valgano anche per te |
+| `REPORTS_WEBHOOK` | | Avviso a ogni segnalazione, senza nomi né contenuti. Formato di Discord e Slack |
+| `REVIEW_TOKEN` | per gli store | Almeno 32 caratteri a caso. `https://<server>/a/<token>` fa entrare chi controlla l'app in un'azienda di prova nuova, quante volte serve. Si cancella dopo 30 giorni |
 | `APP_STORE_URL`, `PLAY_STORE_URL` | | Link mostrati nella pagina di invito |
 
 Le migrazioni partono da sole all'avvio.
 
 Il nome mostrato alle persone sta in `src/brand.ts`.
+
+## Segnalazioni
+
+Ogni segnalazione scrive una riga nei log e, se c'è, avvisa `REPORTS_WEBHOOK`. Si legge nella tabella `reports`, che contiene una copia del testo segnalato, e si chiude così:
+
+```sql
+select id, created_at, category, note, content from reports where handled_at is null order by created_at;
+update reports set handled_at = now() where id = '<id>';
+```
+
+Per far uscire una persona da tutti i telefoni e da Claude o ChatGPT: `delete from sessions where user_id = '<id>'` e `delete from oauth_tokens where user_id = '<id>'`. Le segnalazioni si cancellano dopo 12 mesi.
 
 ## Railway
 

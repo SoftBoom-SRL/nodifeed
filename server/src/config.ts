@@ -14,6 +14,14 @@ const Env = z.object({
   PUSH_SHOW_CONTENT: z.enum(['yes', 'no']).default('yes'),
   APP_STORE_URL: z.url().optional(),
   PLAY_STORE_URL: z.url().optional(),
+  /** Chi gestisce questo server: compare in privacy, condizioni e assistenza. */
+  OPERATOR_NAME: z.string().optional(),
+  OPERATOR_ADDRESS: z.string().optional(),
+  SUPPORT_EMAIL: z.email().optional(),
+  /** Riceve un avviso, senza contenuti, a ogni segnalazione. Il formato è quello dei webhook di Discord e Slack. */
+  REPORTS_WEBHOOK: z.url().optional(),
+  /** Accesso per chi controlla l'app negli store: ogni volta apre un'azienda di prova nuova, con dati finti. */
+  REVIEW_TOKEN: z.string().regex(/^[\w-]{32,}$/, 'Servono almeno 32 lettere, cifre, - o _').optional(),
 })
 
 export type Config = z.infer<typeof Env>

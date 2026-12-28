@@ -3,22 +3,25 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { apiRoutes } from './api.js'
-import { readAccessLink } from './auth.js'
+import { readAccessLink, useAccessLink } from './auth.js'
 import type { Ctx } from './ctx.js'
 import { AppError } from './errors.js'
-import { createLimiter } from './limit.js'
+import { createLimiter, network } from './limit.js'
 import { mcpEndpoint } from './mcp.js'
 import { authorizationServerMetadata, oauthRoutes, resourceMetadata } from './oauth.js'
+import { deletePage, privacyPage, supportPage, termsPage } from './legal.js'
 import { accessPage, invitePage, messagePage } from './pages.js'
-import { readInvite } from './people.js'
+import { deleteAccount, readInvite } from './people.js'
+import { isReview, REVIEWER } from './review.js'
+import { HOUR } from './util.js'
 
 export function createApp(ctx: Ctx) {
   const app = new Hono()
   const limit = createLimiter(ctx)
   const mcp = mcpEndpoint(ctx)
   const ip = (c: Context) => {
-    if (ctx.config.IP_HEADER) return c.req.header(ctx.config.IP_HEADER) ?? 'sconosciuto'
-    try { return getConnInfo(c).remote.address ?? 'sconosciuto' } catch { return 'sconosciuto' }
+    if (ctx.config.IP_HEADER) return network(c.req.header(ctx.config.IP_HEADER) ?? 'sconosciuto')
+    try { return network(getConnInfo(c).remote.address ?? 'sconosciuto') } catch { return 'sconosciuto' }
   }
 
   app.use(bodyLimit({ maxSize: 64 * 1024, onError: c => c.json({ error: { code: 'invalid', message: 'Richiesta troppo grande.' } }, 413) }))
@@ -40,6 +43,8 @@ export function createApp(ctx: Ctx) {
     app.get(`${path}/:token`, async c => {
       c.header('referrer-policy', 'no-referrer')
       c.header('cache-control', 'no-store')
+      c.header('x-frame-options', 'DENY')
+      c.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
       limit(`link:${ip(c)}`, 300, 3_600_000)
       const token = c.req.param('token')!
       try {
@@ -51,7 +56,32 @@ export function createApp(ctx: Ctx) {
       }
     })
   linkPage('/i', t => readInvite(ctx, t), (i, link) => invitePage({ ...i, ...link }))
-  linkPage('/a', t => readAccessLink(ctx, t), (a, link) => accessPage({ ...a, ...link }))
+  linkPage('/a', async t => isReview(ctx, t) ? { name: REVIEWER } : readAccessLink(ctx, t), (a, link) => accessPage({ ...a, ...link }))
+
+  app.get('/privacy', c => c.html(privacyPage(ctx.config)))
+  app.get('/terms', c => c.html(termsPage(ctx.config)))
+  app.get('/support', c => c.html(supportPage(ctx.config)))
+  app.use('/delete-account', async (c, next) => {
+    await next()
+    c.header('x-frame-options', 'DENY')
+    c.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+  })
+  app.get('/delete-account', c => c.html(deletePage(ctx.config)))
+  // Per chi non ha più l'app: il link di rientro dimostra di chi è l'account
+  app.post('/delete-account', async c => {
+    const b = await c.req.parseBody()
+    const link = String(b.link ?? '').trim()
+    try {
+      limit(`delete:${ip(c)}`, 20, HOUR)
+      if (b.confirm !== 'yes') throw new AppError('invalid', 'Conferma che vuoi eliminare l’account.')
+      const { user } = await useAccessLink(ctx, /\/a\/([\w-]+)/.exec(link)?.[1] ?? link)
+      await deleteAccount(ctx, user)
+      return c.html(messagePage('Account eliminato', `L’account di ${user.name} non c’è più. Se hai ancora l’app, puoi toglierla dal telefono.`))
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e
+      return c.html(deletePage(ctx.config, e.message), e.status)
+    }
+  })
 
   // Anche i client MCP che girano in un browser devono poter leggere queste risposte
   const open = cors({

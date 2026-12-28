@@ -106,8 +106,16 @@ Ogni persona sta in una sola organizzazione.
 La pagina `https://<server>/i/<token>` apre l'app con `dlist://invite/<token>?server=<indirizzo del server, codificato>`. `server` serve a chi installa un server proprio.
 
 ```ts
-type Person = { id: string; name: string; bio: string; is_me: boolean }
+type Person = { id: string; name: string; bio: string; is_me: boolean; blocked: boolean }   // blocked: l'ha bloccata chi chiama
 ```
+
+## Segnalare e bloccare
+
+- `PUT /people/{id}/block` → `204`. Le richieste di quella persona non arrivano più, nemmeno passate da altri; quelle aperte tornano a lei. Chi manda o passa riceve `403 not_allowed`.
+- `DELETE /people/{id}/block` → `204`
+- `POST /reports` `{ "person": "<id>", "decision": "<id>" | null, "category": "offensive" | "harassment" | "spam" | "other", "note": "…" }` → `201 { "id": "…" }`. `note` è facoltativa, fino a 500 caratteri. Arriva a chi gestisce il server, non all'organizzazione.
+
+Il server pubblica anche le pagine `/privacy`, `/terms`, `/support` e `/delete-account`, a cui l'app rimanda.
 
 ## Decisioni
 

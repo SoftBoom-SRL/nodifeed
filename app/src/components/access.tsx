@@ -10,6 +10,7 @@ import { clock, dayLabel } from '@/ui/strings';
 import { useTheme } from '@/ui/theme';
 
 import { Button, Sheet, Spot, T } from './base';
+import { SafetySheet } from './safety';
 import { Small } from './undo';
 
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : 'Qualcosa non ha funzionato. Riprova.');
@@ -90,10 +91,12 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Per chi ha creato l'organizzazione: far rientrare chi ha perso il telefono, o togliere qualcuno. */
+/** I colleghi. Chi ha creato l'organizzazione può anche far rientrare o togliere qualcuno. */
 export function PeopleSheet({ onClose }: { onClose: () => void }) {
   const t = useTheme();
   const people = useStore((st) => st.people).filter((p) => !p.is_me);
+  const owner = useStore((st) => !!st.me?.organization?.is_owner);
+  const [safety, setSafety] = useState<Person | null>(null);
   const [ask, setAsk] = useState<{ what: 'return' | 'remove'; who: Person } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,6 +121,7 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
+  if (safety) return <SafetySheet who={safety} onClose={() => setSafety(null)} />;
   if (ask) {
     const { name } = ask.who;
     return (
@@ -142,10 +146,11 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
           <View style={{ flex: 1 }}>
             <T v="bold" style={{ paddingHorizontal: 9 }}>{p.name}</T>
             <View style={{ flexDirection: 'row' }}>
-              <Small title="Fai rientrare" color={t.ink} onPress={() => setAsk({ what: 'return', who: p })} />
-              <Small title="Togli" color={t.danger} onPress={() => setAsk({ what: 'remove', who: p })} />
+              {owner && <Small title="Fai rientrare" color={t.ink} onPress={() => setAsk({ what: 'return', who: p })} />}
+              {owner && <Small title="Togli" color={t.danger} onPress={() => setAsk({ what: 'remove', who: p })} />}
             </View>
           </View>
+          <Small title={p.blocked ? 'Bloccato' : 'Segnala'} color={t.ink} onPress={() => setSafety(p)} />
         </View>
       ))}
     </Sheet>

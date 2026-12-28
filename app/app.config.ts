@@ -3,10 +3,11 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import brand from './brand.json';
 
 /**
- * L'identificativo non si può più cambiare dopo la prima pubblicazione sugli store: va confermato
- * quando marchio e domini del nome sono verificati.
+ * Dopo la prima pubblicazione sugli store gli identificativi non si possono più cambiare. Quello di Android
+ * non contiene il nome dell'app, così resta giusto anche se il nome cambia.
  */
-const APP_ID = 'it.softboom.nodifeed';
+const IOS_ID = 'it.softboom.nodifeed';
+const ANDROID_ID = 'com.softboom.decisioni';
 
 // In app.json scrive eas-cli: l'id del progetto Expo e l'account che lo possiede
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -15,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'nodifeed',
   // Va aumentata quando cambia il codice nativo: gli aggiornamenti via Expo arrivano solo a chi ha
   // installato la stessa versione
-  version: '0.1.1',
+  version: '0.2.0',
   runtimeVersion: { policy: 'appVersion' },
   updates: { url: `https://u.expo.dev/${config.extra?.eas?.projectId}` },
   scheme: 'dlist',
@@ -23,13 +24,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: 'automatic',
   icon: './assets/images/icon.png',
   ios: {
-    bundleIdentifier: APP_ID,
+    bundleIdentifier: IOS_ID,
     supportsTablet: false,
     config: { usesNonExemptEncryption: false },
     infoPlist: { CFBundleDevelopmentRegion: 'it' },
   },
   android: {
-    package: APP_ID,
+    package: ANDROID_ID,
     // Il file di Firebase serve per le notifiche push e non va nel repository
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
     adaptiveIcon: {

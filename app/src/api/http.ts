@@ -1,4 +1,4 @@
-import type { Connection, Decision, Me, Person } from '@/domain/types';
+import type { Connection, Decision, Me, Person, Report } from '@/domain/types';
 
 import { ApiError, type Api, type AccessLink, type HistoryPage, type Invite, type Session } from './types';
 
@@ -82,6 +82,10 @@ export class HttpApi implements Api {
   createInvite = () => this.go<Invite>('POST', '/invites');
   people = () => this.go<{ people: Person[] }>('GET', '/people').then((r) => r.people);
   removePerson = (id: string) => this.go<void>('DELETE', `/people/${enc(id)}`);
+
+  block = (id: string) => this.go<void>('PUT', `/people/${enc(id)}/block`);
+  unblock = (id: string) => this.go<void>('DELETE', `/people/${enc(id)}/block`);
+  report = (report: Report) => this.go<void>('POST', '/reports', report);
 
   accessLink = (permanent: boolean) => this.go<AccessLink>('POST', '/me/access-link', permanent ? { permanent } : {});
   accessLinkFor = (id: string) => this.go<AccessLink>('POST', `/people/${enc(id)}/access-link`, {});

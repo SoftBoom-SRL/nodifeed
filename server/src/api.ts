@@ -6,6 +6,8 @@ import * as decisions from './decisions.js'
 import { AppError } from './errors.js'
 import type { Limiter } from './limit.js'
 import * as people from './people.js'
+import { openReview } from './review.js'
+import * as safety from './safety.js'
 import { HOUR } from './util.js'
 
 type Env = { Variables: { user: auth.User; sessionId: string } }
@@ -31,6 +33,12 @@ const Body = {
   answer: z.object({ option: z.number().int().min(0), reason: Reason }),
   pass: z.object({ to: z.uuid() }),
   withdrawal: z.object({ reason: Reason }),
+  report: z.object({
+    person: z.uuid(),
+    decision: z.uuid().nullable().default(null),
+    category: z.enum(safety.CATEGORIES),
+    note: z.string().trim().max(500, 'La nota può avere al massimo 500 caratteri.').default(''),
+  }),
   device: z.object({ token: z.string().regex(/^Expo(nent)?PushToken\[[^\]]{1,200}\]$/), platform: z.enum(['ios', 'android']) }),
 }
 
@@ -46,6 +54,7 @@ async function read<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer
 }
 
 export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) {
+  const enterWithLink = async (token: string) => await openReview(ctx, token) ?? auth.useAccessLink(ctx, token)
   const open = new Hono()
     .post('/auth/signup', async c => {
       limit(`signup:${ip(c)}`, 60, HOUR)
@@ -54,7 +63,7 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
     })
     .post('/auth/access', async c => {
       limit(`access:${ip(c)}`, 60, HOUR)
-      const { token, user } = await auth.useAccessLink(ctx, (await read(c, Body.access)).token)
+      const { token, user } = await enterWithLink((await read(c, Body.access)).token)
       return c.json({ token, me: await people.me(ctx, user) })
     })
     .get('/invites/:token', async c => {
@@ -66,6 +75,8 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
   app.route('/', open)
   app.use(async (c, next) => {
     const { user, sessionId } = await auth.authenticate(ctx, c.req.header('authorization'))
+    // L'app aperta chiede novità ogni 20 secondi: resta lontana dal limite anche con più telefoni
+    limit(`user:${user.id}`, 5000, HOUR)
     c.set('user', user)
     c.set('sessionId', sessionId)
     await next()
@@ -103,7 +114,17 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
 
   app.post('/people/:id/access-link', async c => c.json(await people.createMemberLink(ctx, actor(c), c.req.param('id')), 201))
 
-  app.post('/invites', async c => c.json(await people.createInvite(ctx, actor(c)), 201))
+  app.put('/people/:id/block', async c => { await safety.block(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
+  app.delete('/people/:id/block', async c => { await safety.unblock(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
+  app.post('/reports', async c => {
+    limit(`report:${actor(c).id}`, 20, HOUR)
+    return c.json(await safety.report(ctx, actor(c), await read(c, Body.report)), 201)
+  })
+
+  app.post('/invites', async c => {
+    limit(`invites:${c.get('user').id}`, 60, HOUR)
+    return c.json(await people.createInvite(ctx, actor(c)), 201)
+  })
   app.delete('/invites/:id', async c => { await people.revokeInvite(ctx, actor(c), c.req.param('id')); return c.body(null, 204) })
   app.post('/invites/:token/accept', async c => {
     await people.acceptInvite(ctx, c.get('user').id, c.req.param('token'))

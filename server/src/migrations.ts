@@ -190,4 +190,27 @@ create table connect_codes (
 delete from oauth_tokens;
 alter table oauth_tokens add column connected_at timestamptz not null;
 `,
+  // Segnala e blocca, e l'azienda di prova per chi controlla l'app negli store
+  /* sql */ `
+create table blocks (
+  user_id uuid not null references users on delete cascade,
+  blocked_id uuid not null references users on delete cascade,
+  created_at timestamptz not null,
+  primary key (user_id, blocked_id)
+);
+-- Il contenuto segnalato si copia: deve restare leggibile anche se l'organizzazione viene eliminata.
+create table reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter_id uuid not null references users,
+  person_id uuid not null references users,
+  decision_id uuid,
+  category text not null check (category in ('offensive', 'harassment', 'spam', 'other')),
+  note text not null,
+  content jsonb not null,
+  created_at timestamptz not null,
+  handled_at timestamptz
+);
+create index on reports (created_at);
+alter table organizations add column demo boolean not null default false;
+`,
 ]
