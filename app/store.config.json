@@ -5,6 +5,25 @@
       "it": {
         "title": "Nodifeed: decisioni in team",
         "privacyPolicyUrl": "https://nodifeed.up.railway.app/privacy",
+        "subtitle": "Approvazioni dal telefono",
+        "promoText": "Il tuo assistente AI ti chiede una scelta che spetta a un collega? Mandala a chi deve decidere. Riceve una notifica, risponde, e tu ritrovi la risposta dove lavori.",
+        "description": "Nodifeed porta ogni decisione alla persona che deve prenderla.\n\nLavori con un assistente AI e ti chiede una scelta che non spetta a te? Digli a chi mandarla. Il tuo collega riceve una notifica, legge la domanda e decide. Tu ritrovi la risposta nella conversazione, quando la chiedi.\n\nUNA DECISIONE PER VOLTA\nNiente chat e niente elenchi infiniti. Si apre l’app, si legge una domanda, si sceglie. Alle domande sì o no puoi rispondere anche dalla notifica.\n\nUN MINUTO PER RIPENSARCI\nDopo aver scelto puoi annullare o modificare per un minuto. Poi la decisione è chiusa.\n\nNON SPETTA A TE? PASSALA\nLa richiesta arriva subito alla persona giusta e chi l’ha mandata vede tutto il percorso.\n\nUN SOLO PROMEMORIA AL GIORNO\nLe richieste in attesa arrivano insieme, in orario di lavoro. Nessuna scadenza.\n\nUNO STORICO CHIARO\nRitrovi chi ha deciso e, se l’ha scritto, perché. Ogni decisione la vede solo chi è coinvolto.\n\nDECIDE SEMPRE UNA PERSONA\nL’AI può fare la domanda, mai dare la risposta al posto tuo.\n\nPER COMINCIARE\nEntra con il link di invito di un collega, oppure crea la tua azienda dall’app. Per mandare richieste, collega Nodifeed a Claude o ChatGPT.\n\nClaude e ChatGPT sono marchi dei rispettivi proprietari; Nodifeed non è affiliata ad Anthropic o OpenAI.",
+        "keywords": [
+          "richiesta",
+          "delega",
+          "azienda",
+          "lavoro",
+          "ufficio",
+          "notifica",
+          "assistente",
+          "scelta",
+          "collega",
+          "responsabile",
+          "storico",
+          "mcp"
+        ],
+        "supportUrl": "https://nodifeed.up.railway.app/support",
+        "privacyChoicesUrl": "https://nodifeed.up.railway.app/delete-account",
         "screenshots": {
           "APP_IPHONE_61": [
             "../store/apple/6.3/1-decisione.png",
