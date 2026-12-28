@@ -78,6 +78,24 @@ test('troppe richieste in un’ora si fermano, e dopo un’ora ripartono', async
   expect((await later('send_decision', { to: 'Fausto', question: 'Domanda 61?' })).error).toBe(false)
 })
 
+test('una risposta scritta arriva nella inbox senza sembrare una scelta', async () => {
+  const { matteo, fausto } = await e.team()
+  const call = await mcp(e, matteo)
+  await call('send_decision', { to: 'Fausto', question: 'Pubblichiamo i nuovi termini?' })
+  const id = (await fausto.todo())[0]!.id
+  await fausto.ok('PUT', `/decisions/${id}/reply`, { text: 'Li sto già riscrivendo io' })
+  expect(JSON.stringify(await call('list_sent_decisions'))).not.toContain('riscrivendo')
+  e.pass(60_000)
+  expect((await call('check_inbox')).data.answers).toMatchObject([
+    { id, status: 'risposta_scritta', answer: null, decided_by: null, reply: 'Li sto già riscrivendo io', replied_by: 'Fausto' }])
+  expect((await call('list_sent_decisions', { status: 'closed' })).data.decisions).toHaveLength(1)
+
+  // Dopo il chiarimento la risposta non è più da leggere: la domanda è di nuovo aperta
+  const next = await matteo.ok('PUT', `/decisions/${id}/question`, { question: 'Pubblichiamo i termini riscritti?', context: '' })
+  expect((await call('check_inbox')).data.answers ?? []).toEqual([])
+  expect((await call('list_sent_decisions')).data.decisions).toMatchObject([{ id: next.id, status: 'in_attesa', previous_reply: 'Li sto già riscrivendo io' }])
+})
+
 test('OAuth: scoperta, errori e ritorno', async () => {
   const { matteo } = await e.team()
   const no = await e.app.request('/mcp', { method: 'POST', body: '{}' })

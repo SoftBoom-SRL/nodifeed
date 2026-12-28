@@ -100,6 +100,7 @@ export class HttpApi implements Api {
 
   answer = (id: string, option: number, reason = '') =>
     this.go<Decision>('PUT', `/decisions/${enc(id)}/answer`, { option, reason });
+  reply = (id: string, text: string) => this.go<Decision>('PUT', `/decisions/${enc(id)}/reply`, { text });
   pass = (id: string, to: string) => this.go<Decision>('POST', `/decisions/${enc(id)}/pass`, { to });
   withdraw = (id: string, reason = '') =>
     this.go<Decision>('PUT', `/decisions/${enc(id)}/withdrawal`, { reason });

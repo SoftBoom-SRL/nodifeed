@@ -29,7 +29,14 @@ export function statusLine(d: Decision, me: string): string {
   if (o.type === 'withdrawn') {
     return mine ? 'Hai ritirato la richiesta' : `${o.by.name} ha ritirato la richiesta`;
   }
+  if (o.type === 'replied') return mine ? 'Hai risposto a parole' : `${o.by.name} ha risposto a parole`;
   return `${mine ? 'Hai scelto' : `${o.by.name} ha scelto`}: ${d.options[o.option!]?.label ?? ''}`;
+}
+
+/** "Avevi risposto: “…”", sopra una domanda modificata dopo una risposta scritta. */
+export function replyLine(d: Decision, me: string): string {
+  const r = d.edited?.reply;
+  return r ? `${r.by.id === me ? 'Avevi' : `${r.by.name} aveva`} risposto: “${r.text}”` : '';
 }
 
 /** "Tu → Fausto → Sara". Vuoto se la richiesta non è mai stata passata. */
@@ -52,6 +59,7 @@ export function sentLine(d: Decision, me: string, now: number): string {
 export function undoLine(d: Decision): string {
   if (d.undo?.what === 'pass') return `Passata a ${d.assignee.name}`;
   if (d.undo?.what === 'withdrawal') return 'Ritirata';
+  if (d.outcome?.type === 'replied') return 'Risposta scritta';
   return d.options[d.outcome?.option ?? -1]?.label ?? '';
 }
 

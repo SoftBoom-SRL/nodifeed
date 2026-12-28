@@ -125,15 +125,18 @@ export function compose(n: Due, showContent: boolean): Pick<PushMessage, 'title'
       ? { title, body: question, categoryId: n.kind!, channelId: 'decisions' }
       : { title, body: 'Tocca per leggerla', channelId: 'decisions' }
   }
-  if (n.outcome_type !== n.type) return null
+  // Scelta e risposta scritta viaggiano con lo stesso tipo, che anche l'app 1.0.0 sa aprire
+  const replied = n.outcome_type === 'replied'
+  if ((replied ? 'answered' : n.outcome_type) !== n.type) return null
   const who = n.decider ?? GONE
   if (!showContent) {
     return {
-      title: n.type === 'withdrawn' ? `${who} ha ritirato la richiesta` : `${who} ha deciso`,
+      title: n.type === 'withdrawn' ? `${who} ha ritirato la richiesta` : replied ? `${who} ha risposto` : `${who} ha deciso`,
       body: 'Tocca per aprirla',
       channelId: 'decisions',
     }
   }
+  if (replied) return { title: `${who} ti ha risposto`, body: `“${n.outcome_reason}”\n${question}`, channelId: 'decisions' }
   return {
     title: n.type === 'withdrawn' ? `${who} ha ritirato la richiesta` : `${who} ha scelto: ${n.options![n.outcome_option!]!.label}`,
     body: n.outcome_reason ? `${question}\n“${n.outcome_reason}”` : question,

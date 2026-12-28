@@ -11,7 +11,8 @@ const DUPLICATE_WINDOW = 10 * MINUTE
 
 export type Option = { label: string; detail: string; recommended: boolean }
 export type Ref = { id: string; name: string }
-export type Action = 'answer' | 'pass' | 'withdraw' | 'edit' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
+export type Action = 'answer' | 'reply' | 'pass' | 'withdraw' | 'edit' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
+export type Closed = 'answered' | 'replied' | 'withdrawn'
 export type Decision = {
   id: string
   question: string
@@ -23,12 +24,13 @@ export type Decision = {
   requester: Ref
   assignee: Ref
   path: { from: Ref; to: Ref; at: string }[]
-  state: 'waiting' | 'closing' | 'answered' | 'withdrawn'
-  outcome: null | { type: 'answered' | 'withdrawn'; option: number | null; by: Ref; reason: string; at: string }
+  state: 'waiting' | 'closing' | Closed
+  /** `replied`: ha risposto con un testo, senza scegliere. Il testo è in `reason`. */
+  outcome: null | { type: Closed; option: number | null; by: Ref; reason: string; at: string }
   can: Action[]
   undo: null | { what: 'answer' | 'pass' | 'withdrawal'; until: string; remaining_ms: number }
-  /** Se la domanda è stata modificata: quando, e l'id che aveva all'invio. */
-  edited: null | { at: string; first_id: string }
+  /** Se la domanda è stata modificata: quando, l'id che aveva all'invio e la risposta scritta a cui la modifica risponde. */
+  edited: null | { at: string; first_id: string; reply: null | { by: Ref; text: string } }
   created_at: string
   updated_at: string
 }
@@ -45,7 +47,7 @@ export type Row = {
   options: Option[]
   created_at: Date
   updated_at: Date
-  outcome_type: 'answered' | 'withdrawn' | null
+  outcome_type: Closed | null
   outcome_option: number | null
   outcome_by: string | null
   outcome_reason: string
@@ -72,6 +74,12 @@ const livePasses = async (q: Queryable, ids: string[]) =>
 
 const isFinal = (d: Row, now: Date) => d.final_at !== null && d.final_at <= now
 
+/** Chi ha chiesto non risponde a sé stesso con un testo: può modificare la domanda, decidere o ritirarla. */
+const canReply = (d: Row, me: string) => me === d.assignee_id && me !== d.requester_id
+
+/** Una risposta scritta non è una scelta: chi ha chiesto può chiarire la domanda, che torna a chi deve decidere. */
+const canClarify = (d: Row, now: Date) => d.outcome_type === 'replied' && isFinal(d, now) && !d.replaced_by
+
 /** Il passaggio che questa persona può ancora annullare, se c'è. */
 function undoablePass(d: Row, passes: Pass[], me: string, now: Date) {
   const last = passes.at(-1)
@@ -84,6 +92,11 @@ async function present(q: Queryable, rows: Row[], me: string, now: Date): Promis
   const all = await livePasses(q, rows.map(r => r.id))
   const ids = new Set(rows.flatMap(r => [r.requester_id, r.assignee_id, ...(r.outcome_by ? [r.outcome_by] : [])]))
   for (const p of all) ids.add(p.from_id).add(p.to_id)
+  // L'ultima risposta scritta tra le versioni precedenti di ogni domanda
+  const replies = (await q.query<{ id: string; by: string; text: string }>(
+    `select distinct on (replaced_by) replaced_by id, outcome_by "by", outcome_reason "text" from decisions
+     where replaced_by = any($1) and outcome_type = 'replied' order by replaced_by, outcome_at desc`, [rows.map(r => r.id)])).rows
+  for (const r of replies) ids.add(r.by)
   const people = await q.query<{ id: string; name: string | null; deleted_at: Date | null }>(
     'select id, name, deleted_at from users where id = any($1)', [[...ids]])
   const names = new Map(people.rows.map(p => [p.id, p.deleted_at ? GONE : p.name ?? GONE]))
@@ -96,19 +109,24 @@ async function present(q: Queryable, rows: Row[], me: string, now: Date): Promis
     const final = isFinal(d, now)
     const mine = d.outcome_by === me
     const undoPass = undoablePass(d, passes, me, now)
+    const reply = replies.find(r => r.id === d.id)
 
     const can: Action[] = []
     if (!d.outcome_type) {
       if (me === d.assignee_id || me === d.requester_id) can.push('answer')
+      if (canReply(d, me)) can.push('reply')
       if (me === d.assignee_id) can.push('pass')
       if (me === d.requester_id) can.push('withdraw', 'edit')
       if (undoPass) can.push('undo_pass')
     } else if (!final && mine) {
-      can.push(...(d.outcome_type === 'answered' ? ['answer', 'undo_answer'] as const : ['undo_withdrawal'] as const))
+      if (d.outcome_type === 'withdrawn') can.push('undo_withdrawal')
+      else can.push('answer', ...(canReply(d, me) ? ['reply'] as const : []), 'undo_answer')
+    } else if (canClarify(d, now) && me === d.requester_id) {
+      can.push('edit')
     }
 
     const undo = d.outcome_type && !final && mine
-      ? { what: d.outcome_type === 'answered' ? 'answer' as const : 'withdrawal' as const, until: d.final_at! }
+      ? { what: d.outcome_type === 'withdrawn' ? 'withdrawal' as const : 'answer' as const, until: d.final_at! }
       : undoPass ? { what: 'pass' as const, until: undoPass.undo_until } : null
 
     return {
@@ -135,7 +153,7 @@ async function present(q: Queryable, rows: Row[], me: string, now: Date): Promis
         : null,
       can,
       undo: undo && { what: undo.what, until: undo.until.toISOString(), remaining_ms: undo.until.getTime() - now.getTime() },
-      edited: d.edited_at && { at: d.edited_at.toISOString(), first_id: d.first_id! },
+      edited: d.edited_at && { at: d.edited_at.toISOString(), first_id: d.first_id!, reply: reply ? { by: ref(reply.by), text: reply.text } : null },
       created_at: d.created_at.toISOString(),
       updated_at: d.updated_at.toISOString(),
     }
@@ -228,7 +246,7 @@ async function act(ctx: Ctx, actor: Actor, id: string, fn: (t: Tx, d: Row, now: 
   return r
 }
 
-async function close(t: Tx, d: Row, by: string, now: Date, o: { type: 'answered' | 'withdrawn'; option: number | null; reason: string }) {
+async function close(t: Tx, d: Row, by: string, now: Date, o: { type: Closed; option: number | null; reason: string }) {
   const finalAt = after(now, UNDO_WINDOW)
   await t.query(
     `update decisions set outcome_type = $2, outcome_option = $3, outcome_by = $4, outcome_reason = $5,
@@ -237,7 +255,7 @@ async function close(t: Tx, d: Row, by: string, now: Date, o: { type: 'answered'
   await log(t, d.id, by, o.type, now, { option: o.option, reason: o.reason })
   // Chi va avvisato: l'altra persona tra chi ha chiesto e chi doveva decidere
   const other = by === d.requester_id ? d.assignee_id : d.requester_id
-  if (other !== by) await enqueue(t, other, o.type, d.id, finalAt)
+  if (other !== by) await enqueue(t, other, o.type === 'withdrawn' ? 'withdrawn' : 'answered', d.id, finalAt)
 }
 
 async function reopen(t: Tx, d: Row, by: string, now: Date) {
@@ -248,33 +266,44 @@ async function reopen(t: Tx, d: Row, by: string, now: Date) {
   await log(t, d.id, by, `${d.outcome_type}_undone`, now)
 }
 
-const assertUndoable = (d: Row, type: 'answered' | 'withdrawn', me: string, now: Date) => {
+const assertUndoable = (d: Row, what: 'answer' | 'withdrawal', me: string, now: Date) => {
   if (d.outcome_type && isFinal(d, now)) throw new AppError('closed')
-  if (d.outcome_type !== type || d.outcome_by !== me) throw new AppError('not_allowed', 'Non c’è niente da annullare.')
+  if (!d.outcome_type || (d.outcome_type === 'withdrawn') !== (what === 'withdrawal') || d.outcome_by !== me) throw new AppError('not_allowed', 'Non c’è niente da annullare.')
 }
 const busy = () => new AppError('closed', 'Un’altra persona ha già chiuso questa richiesta.')
 
-export const answer = (ctx: Ctx, actor: Actor, id: string, option: number, reason: string) =>
+/** Risponde, con una scelta oppure (`option` null) solo con un testo. Entro il minuto si passa dall'una all'altro. */
+const respond = (ctx: Ctx, actor: Actor, id: string, option: number | null, reason: string) =>
   act(ctx, actor, id, async (t, d, now) => {
-    if (option >= d.options.length) throw new AppError('invalid', 'Questa opzione non esiste.')
+    const type = option === null ? 'replied' : 'answered'
+    if (option !== null && option >= d.options.length) throw new AppError('invalid', 'Questa opzione non esiste.')
     if (d.outcome_type) {
-      if (d.outcome_type !== 'answered' || d.outcome_by !== actor.id) throw busy()
+      if (d.outcome_type === 'withdrawn' || d.outcome_by !== actor.id) throw busy()
       if (d.outcome_option === option && d.outcome_reason === reason) return
       if (isFinal(d, now)) throw new AppError('closed')
-      await t.query('update decisions set outcome_option = $2, outcome_reason = $3, updated_at = $4 where id = $1',
-        [id, option, reason, now])
+      if (option === null) assertCanReply(d, actor)
+      await t.query('update decisions set outcome_type = $5, outcome_option = $2, outcome_reason = $3, updated_at = $4 where id = $1',
+        [id, option, reason, now, type])
       await log(t, id, actor.id, 'answer_changed', now, { option, reason })
       return
     }
+    if (option === null) assertCanReply(d, actor)
     if (actor.id !== d.assignee_id && actor.id !== d.requester_id) {
       throw new AppError('not_allowed', 'Questa richiesta ora aspetta un’altra persona.')
     }
-    await close(t, d, actor.id, now, { type: 'answered', option, reason })
+    await close(t, d, actor.id, now, { type, option, reason })
   })
+
+const assertCanReply = (d: Row, actor: Actor) => {
+  if (!canReply(d, actor.id)) throw new AppError('not_allowed', 'Può rispondere a parole solo chi deve decidere.')
+}
+
+export const answer = (ctx: Ctx, actor: Actor, id: string, option: number, reason: string) => respond(ctx, actor, id, option, reason)
+export const reply = (ctx: Ctx, actor: Actor, id: string, text: string) => respond(ctx, actor, id, null, text)
 
 export const undoAnswer = (ctx: Ctx, actor: Actor, id: string) =>
   act(ctx, actor, id, async (t, d, now) => {
-    assertUndoable(d, 'answered', actor.id, now)
+    assertUndoable(d, 'answer', actor.id, now)
     await reopen(t, d, actor.id, now)
   })
 
@@ -293,7 +322,7 @@ const sameText = (d: Row, e: { question: string; context: string; options: Optio
   && d.options.every((o, i) => o.label === e.options[i]!.label && o.detail === e.options[i]!.detail)
 
 /**
- * Chi ha chiesto modifica la domanda, finché nessuno ha risposto. La versione nuova prende il posto della vecchia
+ * Chi ha chiesto modifica la domanda, finché nessuno ha risposto o dopo una risposta scritta. La versione nuova prende il posto della vecchia
  * con un altro id: chi risponde a quella che aveva sullo schermo, o nella notifica, riceve `closed` e la rilegge.
  */
 export async function edit(ctx: Ctx, actor: Actor, id: string, e: Edit): Promise<Decision> {
@@ -315,7 +344,13 @@ export async function edit(ctx: Ctx, actor: Actor, id: string, e: Edit): Promise
     }))
     if (sameText(d, { ...e, options })) return presentOne(t, d, actor.id, now)
     if (replaced) throw new AppError('closed', 'La domanda è stata modificata. Rileggila prima di continuare.')
-    if (d.outcome_type) throw d.outcome_by === actor.id ? new AppError('closed', 'Hai già chiuso tu questa richiesta.') : busy()
+    const clarifying = canClarify(d, now)
+    if (d.outcome_type && !clarifying) throw d.outcome_by === actor.id ? new AppError('closed', 'Hai già chiuso tu questa richiesta.') : busy()
+    if (clarifying) {
+      // Dopo la risposta chi doveva decidere può essere uscito, o aver bloccato chi chiede
+      if (!(await assertMembers(t, d.org_id, [actor.id, d.assignee_id]))) throw new AppError('not_found', 'Questa persona non è più nell’organizzazione.')
+      await assertNotBlocked(t, d.assignee_id, [actor.id])
+    }
 
     const { rows } = await t.query<Row>(
       `insert into decisions (org_id, requester_id, assignee_id, assigned_at, source, question, context, kind, options,
@@ -328,10 +363,14 @@ export async function edit(ctx: Ctx, actor: Actor, id: string, e: Edit): Promise
        select $2, from_id, to_id, at, undo_until from passes where decision_id = $1 and undone_at is null order by id`, [id, next.id])
     // Le versioni precedenti puntano sempre all'ultima
     await t.query('update decisions set replaced_by = $2 where replaced_by = $1', [id, next.id])
-    await t.query(
-      `update decisions set outcome_type = 'withdrawn', outcome_by = $2, outcome_at = $3, final_at = $3, updated_at = $3,
-         replaced_by = $4 where id = $1`, [id, actor.id, now, next.id])
-    await unqueue(t, id, ['request', 'passed', 'returned', 'edited'])
+    // La risposta scritta resta sulla versione vecchia: chi riceve la nuova la rilegge accanto alla domanda
+    if (clarifying) await t.query('update decisions set replaced_by = $2, updated_at = $3 where id = $1', [id, next.id, now])
+    else {
+      await t.query(
+        `update decisions set outcome_type = 'withdrawn', outcome_by = $2, outcome_at = $3, final_at = $3, updated_at = $3,
+           replaced_by = $4 where id = $1`, [id, actor.id, now, next.id])
+    }
+    await unqueue(t, id, ['request', 'passed', 'returned', 'edited', 'answered'])
     await log(t, id, actor.id, 'edited', now, { to: next.id })
     if (next.assignee_id !== actor.id) await enqueue(t, next.assignee_id, 'edited', next.id, now)
     return presentOne(t, next, actor.id, now)
@@ -349,7 +388,7 @@ export async function currentId(ctx: Ctx, id: string): Promise<string> {
 
 export const undoWithdrawal = (ctx: Ctx, actor: Actor, id: string) =>
   act(ctx, actor, id, async (t, d, now) => {
-    assertUndoable(d, 'withdrawn', actor.id, now)
+    assertUndoable(d, 'withdrawal', actor.id, now)
     await reopen(t, d, actor.id, now)
   })
 
@@ -479,8 +518,8 @@ export async function listSent(ctx: Ctx, actor: Actor, which: 'open' | 'closed' 
 /** Risposte definitive non ancora segnate come lette, dalla più vecchia. */
 export async function listInbox(ctx: Ctx, actor: Actor, limit: number) {
   const { rows } = await ctx.db.query<Row>(
-    `select * from decisions where requester_id = $1 and org_id = any($2) and outcome_type = 'answered'
-       and final_at <= $3 and inbox_read_at is null order by final_at, id limit $4`,
+    `select * from decisions where requester_id = $1 and org_id = any($2) and outcome_type in ('answered', 'replied')
+       and replaced_by is null and final_at <= $3 and inbox_read_at is null order by final_at, id limit $4`,
     [actor.id, actor.org_ids, ctx.now(), limit])
   return present(ctx.db, rows, actor.id, ctx.now())
 }
@@ -488,7 +527,7 @@ export async function listInbox(ctx: Ctx, actor: Actor, limit: number) {
 export async function markInboxRead(ctx: Ctx, actor: Actor, ids: string[]) {
   const r = await ctx.db.query(
     `update decisions set inbox_read_at = $3 where requester_id = $1 and org_id = any($2) and id = any($4)
-       and outcome_type = 'answered' and final_at <= $3 and inbox_read_at is null`,
+       and outcome_type in ('answered', 'replied') and final_at <= $3 and inbox_read_at is null`,
     [actor.id, actor.org_ids, ctx.now(), ids])
   return r.rowCount ?? 0
 }

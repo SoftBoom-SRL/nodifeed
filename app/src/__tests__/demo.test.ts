@@ -65,3 +65,18 @@ test('chi ha chiesto modifica la domanda finché aspetta risposta', async () => 
   await api.answer(d.id, 0);
   await expect(api.edit(d.id, { question: 'Altro?', context: '' })).rejects.toMatchObject({ code: 'closed' });
 });
+
+test('si risponde a parole e si cambia idea entro il minuto', async () => {
+  const d = await api.reply('aurora', ' Per quanti anni? ');
+  expect(d).toMatchObject({ state: 'closing', outcome: { type: 'replied', option: null, reason: 'Per quanti anni?' }, can: ['answer', 'reply', 'undo_answer'] });
+  expect(await api.answer('aurora', YES)).toMatchObject({ outcome: { type: 'answered' } });
+  await api.reply('aurora', 'Per quanti anni?');
+  now += 60_000;
+  expect(await find('aurora')).toMatchObject({ state: 'replied', can: [] });
+});
+
+test('dopo una risposta scritta la domanda si chiarisce e torna in attesa', async () => {
+  expect(await find('termini')).toMatchObject({ state: 'replied', can: ['edit'] });
+  const d = await api.edit('termini', { question: 'Pubblichiamo i termini riscritti?', context: '' });
+  expect(d).toMatchObject({ state: 'waiting', outcome: null, edited: { reply: { by: { name: 'Sara' } } } });
+});

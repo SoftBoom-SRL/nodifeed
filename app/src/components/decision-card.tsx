@@ -10,7 +10,7 @@ import { swipeAction } from '@/domain/swipe';
 import { NO, YES } from '@/domain/types';
 import { useOrganizationName } from '@/state/hooks';
 import type { Item } from '@/state/store';
-import { fromLine, sender } from '@/ui/strings';
+import { fromLine, replyLine, sender } from '@/ui/strings';
 import { font, ON_TINT, tint, useTheme } from '@/ui/theme';
 
 import { Icon, LinkedText, Sheet, Spot, T } from './base';
@@ -28,6 +28,7 @@ export function DecisionCard({
   d,
   me,
   onAnswer,
+  onReply,
   onPass,
   onMore,
   next,
@@ -36,6 +37,8 @@ export function DecisionCard({
   me: string;
   /** Restituisce false se la risposta non è partita: la schermata torna al suo posto. */
   onAnswer: (option: number) => Promise<boolean>;
+  /** Risponde con un testo, al posto della scelta o insieme. */
+  onReply: () => void;
   onPass: () => void;
   /** Segnala la richiesta o blocca chi l'ha mandata. */
   onMore: () => void;
@@ -122,6 +125,9 @@ export function DecisionCard({
   const long = d.context.length > LONG;
   const roomy = yesNo && height >= 700;
   const color = tint(from.id);
+  const canReply = d.can.includes('reply');
+  // Con quattro pulsanti lo spazio si stringe sui telefoni piccoli
+  const gap = canReply ? Math.min(20, (width - 28 - 2 * 78 - 2 * 58) / 3) : 24;
 
   return (
     <>
@@ -149,6 +155,7 @@ export function DecisionCard({
               contentContainerStyle={s.body}
             >
               {d.edited && <T v="small" soft>Domanda modificata</T>}
+              {d.edited?.reply && <T v="small" soft numberOfLines={3}>{replyLine(d, me)}</T>}
               <T v="title" style={{ fontSize: size, lineHeight: size * 1.16, letterSpacing: size * -0.025 }}>{d.question}</T>
               {d.context ? <LinkedText soft numberOfLines={long ? 4 : undefined} style={s.context}>{d.context}</LinkedText> : null}
               {long && (
@@ -189,7 +196,7 @@ export function DecisionCard({
           </Animated.View>
         </GestureDetector>
       </View>
-      <View style={s.controls}>
+      <View style={[s.controls, { gap: yesNo ? gap : 10 }]}>
         {yesNo ? (
           <>
             <Animated.View style={noStyle}>
@@ -197,6 +204,11 @@ export function DecisionCard({
                 <Icon name="no" size={34} width={3} color={t.onAnswer} />
               </Round>
             </Animated.View>
+            {canReply && (
+              <Round label="Rispondi a parole" bg={t.card} size={58} onPress={onReply} disabled={busy}>
+                <Icon name="edit" size={22} color={t.ink} />
+              </Round>
+            )}
             <Animated.View style={passStyle}>
               <Round label="Passa a un altro" bg={t.card} size={58} onPress={() => run('pass')} disabled={busy}>
                 <Icon name="pass" size={22} color={t.ink} />
@@ -209,15 +221,10 @@ export function DecisionCard({
             </Animated.View>
           </>
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            onPress={() => run('pass')}
-            style={({ pressed }) => [s.passWide, { backgroundColor: t.card }, pressed && s.pressed]}
-          >
-            <Icon name="pass" size={20} color={t.ink} />
-            <T v="bold">Passa a un altro</T>
-          </Pressable>
+          <>
+            {canReply && <Wide icon="edit" title="Scrivi" label="Rispondi a parole" onPress={onReply} disabled={busy} />}
+            <Wide icon="pass" title={canReply ? 'Passa' : 'Passa a un altro'} label="Passa a un altro" onPress={() => run('pass')} disabled={busy} />
+          </>
         )}
       </View>
       {reading && (
@@ -234,6 +241,21 @@ function Stamp({ text, bg, color, style }: { text: string; bg: string; color: st
     <Animated.View pointerEvents="none" aria-hidden style={[s.stamp, { backgroundColor: bg }, style]}>
       <T allowFontScaling={false} color={color} style={s.stampText}>{text}</T>
     </Animated.View>
+  );
+}
+
+function Wide({ icon, title, label, ...rest }: { icon: 'edit' | 'pass'; title: string; label: string; onPress: () => void; disabled: boolean }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      {...rest}
+      style={({ pressed }) => [s.wide, { backgroundColor: t.card }, pressed && s.pressed]}
+    >
+      <Icon name={icon} size={20} color={t.ink} />
+      <T v="bold">{title}</T>
+    </Pressable>
   );
 }
 
@@ -270,8 +292,8 @@ const s = StyleSheet.create({
   stampText: { fontFamily: font.title, fontSize: 44, lineHeight: 54 },
   stampLeft: { left: 26, transform: [{ rotate: '-10deg' }] },
   stampRight: { right: 26, transform: [{ rotate: '10deg' }] },
-  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 24, minHeight: 80, marginTop: 22, marginBottom: 6 },
+  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 80, marginTop: 22, marginBottom: 6 },
   round: { alignItems: 'center', justifyContent: 'center' },
-  passWide: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: 28, paddingHorizontal: 24 },
+  wide: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: 28, paddingHorizontal: 24 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
 });

@@ -240,4 +240,10 @@ alter table decisions
 create index on decisions (replaced_by) where replaced_by is not null;
 create index on decisions (first_id) where first_id is not null;
 `,
+  // Chi deve decidere può rispondere con un testo, senza scegliere
+  /* sql */ `
+alter table decisions
+  drop constraint decisions_outcome_type_check,
+  add constraint decisions_outcome_type_check check (outcome_type in ('answered', 'replied', 'withdrawn'));
+`,
 ]

@@ -12,7 +12,7 @@ import { HOUR } from './util.js'
 
 type Env = { Variables: { user: auth.User; sessionId: string } }
 
-const Reason = z.string().trim().max(200, 'Il motivo può avere al massimo 200 caratteri.').default('')
+const Reason = z.string().trim().max(500, 'Il motivo può avere al massimo 500 caratteri.').default('')
 const Name = z.string().trim().min(1, 'Scrivi un nome.').max(60, 'Il nome può avere al massimo 60 caratteri.')
 
 const Body = {
@@ -31,6 +31,7 @@ const Body = {
   }).partial(),
   organization: z.object({ name: Name }),
   answer: z.object({ option: z.number().int().min(0), reason: Reason }),
+  reply: z.object({ text: z.string().trim().min(1, 'Scrivi la risposta.').max(500, 'La risposta può avere al massimo 500 caratteri.') }),
   question: z.object({
     question: z.string().trim().min(1, 'Scrivi la domanda.').max(200, 'La domanda può avere al massimo 200 caratteri.'),
     context: z.string().trim().max(1000, 'Il contesto può avere al massimo 1000 caratteri.'),
@@ -156,6 +157,9 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
     const b = await read(c, Body.answer)
     return c.json(await decisions.answer(ctx, actor(c), c.req.param('id'), b.option, b.reason))
   })
+  // Si annulla come una scelta, con DELETE …/answer
+  app.put('/decisions/:id/reply', async c =>
+    c.json(await decisions.reply(ctx, actor(c), c.req.param('id'), (await read(c, Body.reply)).text)))
   app.delete('/decisions/:id/answer', async c => c.json(await decisions.undoAnswer(ctx, actor(c), c.req.param('id'))))
   app.put('/decisions/:id/question', async c => {
     // Ogni modifica avvisa un'altra persona

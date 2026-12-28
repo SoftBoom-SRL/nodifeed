@@ -35,6 +35,7 @@ export type Connection = { id: string; name: string; connected_at: string };
 
 export type Action =
   | 'answer'
+  | 'reply'
   | 'pass'
   | 'withdraw'
   | 'edit'
@@ -48,8 +49,9 @@ export type Option = { label: string; detail: string; recommended: boolean };
 export type Question = { question: string; context: string; options?: Pick<Option, 'label' | 'detail'>[] };
 
 export type Outcome = {
-  type: 'answered' | 'withdrawn';
-  /** Indice in options, null se la richiesta è stata ritirata. */
+  /** replied: ha risposto con un testo, che sta in reason, senza scegliere. */
+  type: 'answered' | 'replied' | 'withdrawn';
+  /** Indice in options, null se non c'è una scelta. */
   option: number | null;
   by: Ref;
   reason: string;
@@ -74,13 +76,13 @@ export type Decision = {
   requester: Ref;
   assignee: Ref;
   path: { from: Ref; to: Ref; at: string }[];
-  state: 'waiting' | 'closing' | 'answered' | 'withdrawn';
+  state: 'waiting' | 'closing' | 'answered' | 'replied' | 'withdrawn';
   outcome: Outcome | null;
   /** Cosa può fare adesso chi guarda. Le regole le decide il server. */
   can: Action[];
   undo: Undo | null;
-  /** Se la domanda è stata modificata dopo l'invio. */
-  edited: { at: string; first_id: string } | null;
+  /** Se la domanda è stata modificata dopo l'invio. `reply` è la risposta scritta che ha ricevuto prima. */
+  edited: { at: string; first_id: string; reply?: { by: Ref; text: string } | null } | null;
   created_at: string;
   updated_at: string;
 };
