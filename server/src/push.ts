@@ -1,4 +1,5 @@
-import { APP_NAME } from './brand.js'
+import * as z from 'zod'
+import { APP_NAME, PUSH_PROJECT } from './brand.js'
 import type { Config } from './config.js'
 import type { Ctx } from './ctx.js'
 import type { Option } from './decisions.js'
@@ -30,6 +31,16 @@ export type Push = {
   receipts: (ids: string[]) => Promise<Record<string, Receipt>>
 }
 
+/** Expo ha rifiutato l'intera richiesta: rimandarla uguale non serve. */
+export class PushRejected extends Error {
+  /** `byProject`: se i telefoni appartengono ad app diverse, quali sono di ognuna. */
+  constructor(message: string, readonly byProject?: Record<string, string[]>) { super(message) }
+}
+
+const Rejection = z.object({
+  errors: z.array(z.object({ code: z.literal('PUSH_TOO_MANY_EXPERIENCE_IDS'), details: z.record(z.string(), z.array(z.string())) })).min(1),
+})
+
 export function createPush(c: Config): Push {
   if (c.PUSH === 'log') {
     return {
@@ -51,7 +62,15 @@ export function createPush(c: Config): Push {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     })
-    if (!r.ok) throw new Error(`Expo ha risposto ${r.status}: ${(await r.text()).slice(0, 300)}`)
+    if (!r.ok) {
+      const text = await r.text()
+      const message = `Expo ha risposto ${r.status}: ${text.slice(0, 300)}`
+      // 401, 403 e 429 non dipendono dai messaggi: si ritenta più tardi
+      if (r.status < 400 || r.status >= 500 || [401, 403, 408, 429].includes(r.status)) throw new Error(message)
+      let json: unknown
+      try { json = JSON.parse(text) } catch { /* resta senza dettagli */ }
+      throw new PushRejected(message, Rejection.safeParse(json).data?.errors[0]!.details)
+    }
     return (await r.json() as { data: unknown }).data
   }
   return {
@@ -120,6 +139,32 @@ export function compose(n: Due, showContent: boolean): Pick<PushMessage, 'title'
   }
 }
 
+type Queued = { n: Due; m: PushMessage }
+type Sent = { q: Queued; ticket: Ticket }
+
+/**
+ * Manda un gruppo di messaggi. Expo rifiuta tutto il gruppo se anche uno solo non va bene, per esempio il telefono
+ * di un'altra app: si divide, così un messaggio sbagliato non ferma quelli delle altre organizzazioni.
+ */
+async function sendGroup(push: Push, group: Queued[]): Promise<Sent[]> {
+  try {
+    const tickets = await push.send(group.map(q => q.m))
+    return group.map((q, i) => ({ q, ticket: tickets[i] ?? { status: 'error', message: 'Risposta mancante' } }))
+  } catch (e) {
+    if (!(e instanceof PushRejected)) throw e
+    if (group.length === 1) return [{ q: group[0]!, ticket: { status: 'error', message: e.message } }]
+    const projects = e.byProject
+    const foreign = new Set(projects && PUSH_PROJECT in projects
+      ? Object.entries(projects).flatMap(([name, tokens]) => name === PUSH_PROJECT ? [] : tokens) : [])
+    const [ours, others] = [group.filter(q => !foreign.has(q.m.to)), group.filter(q => foreign.has(q.m.to))]
+    // Un telefono di un'altra app non può ricevere da questa: si toglie, come uno che non esiste più
+    const gone = others.map((q): Sent => ({ q, ticket: { status: 'error', details: { error: 'DeviceNotRegistered' } } }))
+    if (gone.length) return [...gone, ...(ours.length ? await sendGroup(push, ours) : [])]
+    const half = Math.ceil(group.length / 2)
+    return [...await sendGroup(push, group.slice(0, half)), ...await sendGroup(push, group.slice(half))]
+  }
+}
+
 /** Manda le notifiche pronte. Restituisce quante ne ha prese in carico. */
 export async function sendDue(ctx: Ctx, push: Push): Promise<number> {
   const now = ctx.now()
@@ -149,7 +194,7 @@ export async function sendDue(ctx: Ctx, push: Push): Promise<number> {
      where s.user_id = any($1) and s.expires_at > $2`, [rows.map(r => r.user_id), now])
 
   const done: string[] = []
-  const queue: { n: Due; m: PushMessage }[] = []
+  const queue: Queued[] = []
   for (const n of rows) {
     const text = compose(n, ctx.config.PUSH_SHOW_CONTENT === 'yes')
     const to = devices.rows.filter(d => d.user_id === n.user_id)
@@ -178,9 +223,8 @@ export async function sendDue(ctx: Ctx, push: Push): Promise<number> {
   for (let i = 0; i < queue.length; i += 100) {
     const chunk = queue.slice(i, i + 100)
     try {
-      const tickets = await push.send(chunk.map(q => q.m))
-      for (const [j, ticket] of tickets.entries()) {
-        const token = chunk[j]!.m.to
+      for (const { q, ticket } of await sendGroup(push, chunk)) {
+        const token = q.m.to
         if (ticket.status === 'ok') {
           if (ticket.id) {
             await ctx.db.query('insert into push_tickets (id, token, created_at) values ($1, $2, $3) on conflict do nothing',
