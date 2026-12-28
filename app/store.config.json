@@ -1,0 +1,31 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "it": {
+        "title": "Nodifeed: decisioni in team",
+        "privacyPolicyUrl": "https://nodifeed.up.railway.app/privacy",
+        "screenshots": {
+          "APP_IPHONE_61": [
+            "../store/apple/6.3/1-decisione.png",
+            "../store/apple/6.3/2-notifica.png",
+            "../store/apple/6.3/3-risposta.png",
+            "../store/apple/6.3/4-una-alla-volta.png",
+            "../store/apple/6.3/5-passa.png",
+            "../store/apple/6.3/6-minuto.png",
+            "../store/apple/6.3/7-storico.png"
+          ],
+          "APP_IPHONE_67": [
+            "../store/apple/6.9/1-decisione.png",
+            "../store/apple/6.9/2-notifica.png",
+            "../store/apple/6.9/3-risposta.png",
+            "../store/apple/6.9/4-una-alla-volta.png",
+            "../store/apple/6.9/5-passa.png",
+            "../store/apple/6.9/6-minuto.png",
+            "../store/apple/6.9/7-storico.png"
+          ]
+        }
+      }
+    }
+  }
+}

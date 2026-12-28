@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       cosa:
-        description: Aggiornamento per chi ha già l'app, o nuova versione per iPhone o Android
+        description: Aggiornamento per chi ha già l'app, nuova versione per iPhone o Android, o immagini dell'App Store
         type: choice
-        options: [aggiornamento, testflight, android-prova, google-play]
+        options: [aggiornamento, testflight, android-prova, google-play, immagini-app-store]
         default: aggiornamento
 
 permissions:
@@ -59,3 +59,9 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: npx --yes eas-cli@28.5.0 build -p android --profile production --auto-submit --non-interactive
+      # Carica in bozza le immagini di store/apple, elencate in app/store.config.json. Non manda nulla in revisione
+      - name: Immagini dell'App Store
+        if: inputs.cosa == 'immagini-app-store'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@28.5.0 metadata:push --profile production --non-interactive

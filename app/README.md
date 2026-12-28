@@ -56,6 +56,7 @@ Il workflow **Pubblica** fa partire tutto senza un computer. Serve il segreto `E
 
 - `android-prova`: compila un APK da installare su un telefono Android. Il link è nel progetto su expo.dev.
 - `google-play`: compila per Google Play e carica nel test interno, in bozza. Serve una chiave dell'account di servizio di Google Play, da caricare su expo.dev in Credentials.
+- `immagini-app-store`: carica nella scheda dell'App Store, in bozza, le immagini di `../store/apple`. L'elenco e l'ordine sono in `store.config.json`. Non manda nulla in revisione.
 
 Per le notifiche su Android servono anche un progetto Firebase e la sua chiave FCM V1 su expo.dev.
 
