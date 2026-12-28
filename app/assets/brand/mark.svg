@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Il marchio: due carte e una spunta. Unica sorgente; i PNG si rigenerano con `npm run icons`.
+       Gli id servono allo script per cambiare i colori nelle varianti. -->
+  <rect id="bg" width="1024" height="1024" fill="#6d90c6"/>
+  <g id="mark">
+    <rect id="back" x="304" y="196" width="476" height="632" rx="100" fill="#eed6c9" transform="rotate(14 542 512)"/>
+    <g id="front" transform="rotate(-7 458 512)">
+      <rect id="card" x="208" y="178" width="500" height="668" rx="104" fill="#17171c"/>
+      <path id="check" d="M322 522L420 620L598 414" fill="none" stroke="#fbfbf8" stroke-width="100" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
