@@ -37,11 +37,15 @@ export type Action =
   | 'answer'
   | 'pass'
   | 'withdraw'
+  | 'edit'
   | 'undo_answer'
   | 'undo_pass'
   | 'undo_withdrawal';
 
 export type Option = { label: string; detail: string; recommended: boolean };
+
+/** Il testo di una richiesta, come lo cambia chi l'ha mandata. `options` solo se si sceglie tra più opzioni. */
+export type Question = { question: string; context: string; options?: Pick<Option, 'label' | 'detail'>[] };
 
 export type Outcome = {
   type: 'answered' | 'withdrawn';
@@ -75,6 +79,8 @@ export type Decision = {
   /** Cosa può fare adesso chi guarda. Le regole le decide il server. */
   can: Action[];
   undo: Undo | null;
+  /** Se la domanda è stata modificata dopo l'invio. */
+  edited: { at: string; first_id: string } | null;
   created_at: string;
   updated_at: string;
 };

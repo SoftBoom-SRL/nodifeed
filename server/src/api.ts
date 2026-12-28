@@ -31,6 +31,16 @@ const Body = {
   }).partial(),
   organization: z.object({ name: Name }),
   answer: z.object({ option: z.number().int().min(0), reason: Reason }),
+  question: z.object({
+    question: z.string().trim().min(1, 'Scrivi la domanda.').max(200, 'La domanda può avere al massimo 200 caratteri.'),
+    context: z.string().trim().max(1000, 'Il contesto può avere al massimo 1000 caratteri.'),
+    options: z.array(z.object({
+      label: z.string().trim().min(1, 'Scrivi il testo di ogni opzione.').max(80, 'Un’opzione può avere al massimo 80 caratteri.'),
+      detail: z.string().trim().max(120, 'Il dettaglio può avere al massimo 120 caratteri.').default(''),
+    })).min(2, 'Servono almeno due opzioni.').max(6, 'Le opzioni possono essere al massimo sei.')
+      .refine(all => new Set(all.map(o => o.label.toLowerCase())).size === all.length, 'Due opzioni hanno lo stesso testo.')
+      .optional(),
+  }),
   pass: z.object({ to: z.uuid() }),
   withdrawal: z.object({ reason: Reason }),
   report: z.object({
@@ -147,6 +157,11 @@ export function apiRoutes(ctx: Ctx, limit: Limiter, ip: (c: Context) => string) 
     return c.json(await decisions.answer(ctx, actor(c), c.req.param('id'), b.option, b.reason))
   })
   app.delete('/decisions/:id/answer', async c => c.json(await decisions.undoAnswer(ctx, actor(c), c.req.param('id'))))
+  app.put('/decisions/:id/question', async c => {
+    // Ogni modifica avvisa un'altra persona
+    limit(`edit:${actor(c).id}`, 60, HOUR)
+    return c.json(await decisions.edit(ctx, actor(c), c.req.param('id'), await read(c, Body.question)))
+  })
   app.post('/decisions/:id/pass', async c => {
     const b = await read(c, Body.pass)
     return c.json(await decisions.pass(ctx, actor(c), c.req.param('id'), b.to))

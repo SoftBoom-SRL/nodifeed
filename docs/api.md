@@ -22,7 +22,7 @@ Contratto tra il server e l'app mobile. L'MCP usa le stesse regole ma ha i suoi 
 | 403 | `not_allowed` | Chi chiama vede la decisione ma non può fare questa azione |
 | 403 | `no_organization` | Serve prima entrare in un'organizzazione |
 | 404 | `not_found` | Non esiste, oppure chi chiama non è coinvolto |
-| 409 | `closed` | Il minuto è passato, oppure la decisione è già stata chiusa |
+| 409 | `closed` | Il minuto è passato, la decisione è già stata chiusa oppure la domanda è stata modificata: rileggere le decisioni |
 | 409 | `already_in_organization` | Chi chiama fa già parte di questa organizzazione |
 | 409 | `name_taken` | Nell'organizzazione c'è già una persona con questo nome |
 | 410 | `invite_expired` | Invito scaduto o revocato |
@@ -155,11 +155,12 @@ type Decision = {
     until: string                         // ora esatta in cui scade il minuto, decisa dal server
     remaining_ms: number                  // usare questo per il conto alla rovescia: l'orologio del telefono può essere sbagliato
   }
+  edited: null | { at: string; first_id: string }   // se la domanda è stata modificata; first_id è l'id che aveva all'invio
   created_at: string
   updated_at: string
 }
 
-type Action = 'answer' | 'pass' | 'withdraw' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
+type Action = 'answer' | 'pass' | 'withdraw' | 'edit' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
 ```
 
 Stati:
@@ -190,10 +191,13 @@ Ogni chiamata restituisce la `Decision` aggiornata.
 | `DELETE /decisions/{id}/pass` | | Chi ha passato, entro il minuto e se il nuovo destinatario non ha ancora agito |
 | `PUT /decisions/{id}/withdrawal` | `{ "reason": "…" }` | Chi ha chiesto |
 | `DELETE /decisions/{id}/withdrawal` | | Chi ha ritirato, entro il minuto |
+| `PUT /decisions/{id}/question` | `{ "question": "…", "context": "…", "options": [{ "label": "…", "detail": "…" }] }` | Chi ha chiesto, finché è `waiting` |
 
 - `reason` è facoltativo, fino a 200 caratteri.
 - `PUT …/answer` serve sia per rispondere sia per modificare entro il minuto. Ripetere la stessa chiamata non crea doppioni e non manda altre notifiche: si può riprovare senza rischi, anche dalla notifica e anche a minuto scaduto se la risposta è identica. Se è diversa e il minuto è passato, risponde `409 closed`.
-- Anche ripetere lo stesso passaggio o lo stesso ritiro è sicuro.
+- Anche ripetere lo stesso passaggio, lo stesso ritiro o la stessa modifica è sicuro.
+- `PUT …/question` sostituisce la decisione con una nuova, che ha **un altro `id`**, lo stesso destinatario e gli stessi passaggi. Chi risponde alla versione vecchia, dallo schermo o dalla notifica, riceve `409 closed`: così una risposta non finisce mai su una domanda diversa da quella letta. La versione vecchia sparisce dalle liste.
+- `options` va mandato per intero e solo se `kind` è `choice`: `label` fino a 80 caratteri, `detail` fino a 120, senza doppioni. `kind` non cambia. Un'opzione resta `recommended` solo se il suo testo non è cambiato.
 
 L'app non può creare richieste: partono solo dall'MCP.
 
@@ -207,6 +211,7 @@ Le manda il servizio push di Expo. Ogni notifica ha in `data`: `{ "type": Tipo, 
 | `type` | A chi | Quando | Titolo | Testo |
 | --- | --- | --- | --- | --- |
 | `request` | chi deve decidere | subito | Matteo ti chiede di decidere | la domanda |
+| `edited` | chi deve decidere | subito, al posto di `request` o `passed` | Matteo ha modificato la domanda | la domanda nuova |
 | `passed` | nuovo destinatario | subito | Fausto ti passa una richiesta di Matteo | la domanda |
 | `returned` | chi ha chiesto | subito, se il destinatario lascia l'organizzazione | La richiesta è tornata a te | la domanda |
 | `answered` | chi ha chiesto | a minuto finito | Fausto ha scelto: Sì | la domanda, poi il motivo |
@@ -215,7 +220,7 @@ Le manda il servizio push di Expo. Ogni notifica ha in `data`: `{ "type": Tipo, 
 | `reminder` | chi ha richieste in sospeso | una volta al giorno, dal lunedì al venerdì, all'ora scelta | Nodifeed | Ci sono ancora 5 scelte che aspettano te |
 
 - A chi sta in più organizzazioni il titolo dice anche quale: "Matteo ti chiede di decidere · Softboom". Il promemoria le conta tutte insieme.
-- `categoryId`: `yes_no` o `choice` per `request`, `passed` e `returned`. Manca nelle altre. L'app registra la categoria `yes_no` con i pulsanti No, Passa, Sì.
+- `categoryId`: `yes_no` o `choice` per `request`, `edited`, `passed` e `returned`. Manca nelle altre. L'app registra la categoria `yes_no` con i pulsanti No, Passa, Sì.
 - Chi gestisce il server può nascondere il contenuto con `PUSH_SHOW_CONTENT=no`. Allora domanda, scelta e motivo non compaiono, e `categoryId` manca sempre: per rispondere bisogna aprire l'app.
 - `channelId` (Android): `decisions`, oppure `reminders` per il promemoria. L'app crea i due canali.
 - `badge` (iOS): quante decisioni aspettano la persona.
@@ -230,8 +235,10 @@ Indirizzo `https://<server>/mcp`, accesso OAuth con un codice preso dall'app.
 | `list_people` | Persone delle organizzazioni di chi ha fatto il collegamento, con la loro scheda |
 | `send_decision` | Manda una richiesta a una persona. Se il nome non c'è o è ambiguo, o se la persona è in più organizzazioni in comune e non si indica `organization`, non invia nulla |
 | `list_sent_decisions` | Richieste mandate, con stato e percorso |
-| `withdraw_decision` | Ritira una richiesta |
+| `withdraw_decision` | Ritira una richiesta. Vale anche l'id ricevuto all'invio, se poi è stata modificata |
 | `check_inbox` | Risposte arrivate e non ancora lette |
 | `mark_inbox_read` | Segna come lette le risposte già usate |
+
+Se una richiesta è stata modificata dall'app, gli strumenti restituiscono il testo nuovo, il nuovo `id`, `edited_at` e `first_id`, l'id ricevuto all'invio.
 
 Nessuno strumento risponde a una decisione: decidono solo le persone, dall'app.

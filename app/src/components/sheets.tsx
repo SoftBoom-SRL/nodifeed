@@ -53,6 +53,18 @@ export function PassSheet({ d, onClose }: { d: Item; onClose: () => void }) {
 
 /** Cambia una risposta entro il minuto, oppure decide al posto di chi non ha risposto. */
 export function ChooseSheet({ d, onClose }: { d: Item; onClose: () => void }) {
+  return (
+    <Sheet title={chooseTitle(d)} onClose={onClose}>
+      <T>{d.question}</T>
+      <Choose d={d} onDone={onClose} />
+    </Sheet>
+  );
+}
+
+export const chooseTitle = (d: Item) => (d.undo?.what === 'answer' ? 'Modifica' : 'Decido io');
+
+/** Le opzioni e il motivo, dentro un foglio. */
+export function Choose({ d, onDone }: { d: Item; onDone: () => void }) {
   const t = useTheme();
   const editing = d.undo?.what === 'answer';
   const now = useNow(d.undoAt);
@@ -66,12 +78,11 @@ export function ChooseSheet({ d, onClose }: { d: Item; onClose: () => void }) {
     setBusy(true);
     const ok = await store.act((api) => api.answer(d.id, option, reason.trim()));
     setBusy(false);
-    if (ok) onClose();
+    if (ok) onDone();
   };
 
   return (
-    <Sheet title={editing ? 'Modifica' : 'Decido io'} onClose={onClose}>
-      <T>{d.question}</T>
+    <>
       {editing && (
         <T v="small" soft>{late ? 'Il minuto è passato: la decisione è chiusa.' : `Ancora ${clock(d.undoAt - now)}`}</T>
       )}
@@ -101,11 +112,11 @@ export function ChooseSheet({ d, onClose }: { d: Item; onClose: () => void }) {
         multiline
       />
       {late ? (
-        <Button title="Chiudi" kind="soft" onPress={onClose} />
+        <Button title="Chiudi" kind="soft" onPress={onDone} />
       ) : (
         <Button title={editing ? 'Salva' : 'Conferma'} busy={busy} disabled={option === null} onPress={() => void save()} />
       )}
-    </Sheet>
+    </>
   );
 }
 

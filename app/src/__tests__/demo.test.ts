@@ -49,7 +49,19 @@ test('una richiesta passata va all’altro, e annullando torna indietro', async 
 });
 
 test('chi ha chiesto può ritirare o decidere da sé, non passare', async () => {
-  expect((await find('data')).can).toEqual(['answer', 'withdraw']);
+  expect((await find('data')).can).toEqual(['answer', 'withdraw', 'edit']);
   await expect(api.pass('data', 'sara')).rejects.toMatchObject({ code: 'closed' });
   expect(await api.withdraw('data')).toMatchObject({ undo: { what: 'withdrawal' } });
+});
+
+test('chi ha chiesto modifica la domanda finché aspetta risposta', async () => {
+  const before = await find('data');
+  const options = before.options.map(({ label, detail }) => ({ label, detail }));
+  options[0].label = 'Metà gennaio';
+  const d = await api.edit('data', { question: 'Che data diamo?', context: '', options });
+  expect(d).toMatchObject({ question: 'Che data diamo?', edited: { first_id: 'data' }, can: ['answer', 'withdraw', 'edit'] });
+  expect(d.options.map((o) => o.recommended)).toEqual([false, false, true]);
+  expect(await find('data')).toBeUndefined();
+  await api.answer(d.id, 0);
+  await expect(api.edit(d.id, { question: 'Altro?', context: '' })).rejects.toMatchObject({ code: 'closed' });
 });

@@ -230,4 +230,14 @@ insert into memberships (user_id, org_id, joined_at)
 -- Vero se un altro ha creato il link con cui la persona è rientrata l'ultima volta
 alter table users add column let_in boolean not null default false;
 `,
+  // Chi ha chiesto può modificare la domanda finché nessuno ha risposto. La versione nuova è un'altra riga con un
+  // altro id: una risposta data alla versione vecchia non può finire sulla nuova.
+  /* sql */ `
+alter table decisions
+  add column edited_at timestamptz,
+  add column first_id uuid references decisions on delete cascade,
+  add column replaced_by uuid references decisions on delete cascade;
+create index on decisions (replaced_by) where replaced_by is not null;
+create index on decisions (first_id) where first_id is not null;
+`,
 ]

@@ -148,6 +148,7 @@ export function DecisionCard({
               onContentSizeChange={(_, h) => setContent(h)}
               contentContainerStyle={s.body}
             >
+              {d.edited && <T v="small" soft>Domanda modificata</T>}
               <T v="title" style={{ fontSize: size, lineHeight: size * 1.16, letterSpacing: size * -0.025 }}>{d.question}</T>
               {d.context ? <LinkedText soft numberOfLines={long ? 4 : undefined} style={s.context}>{d.context}</LinkedText> : null}
               {long && (

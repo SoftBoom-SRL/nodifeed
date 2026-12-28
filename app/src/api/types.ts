@@ -1,4 +1,4 @@
-import type { Connection, Decision, Me, Person, Report } from '@/domain/types';
+import type { Connection, Decision, Me, Person, Question, Report } from '@/domain/types';
 
 export type Session = {
   server: string;
@@ -46,6 +46,8 @@ export interface Api {
   answer(id: string, option: number, reason?: string): Promise<Decision>;
   pass(id: string, to: string): Promise<Decision>;
   withdraw(id: string, reason?: string): Promise<Decision>;
+  /** Cambia la domanda finché aspetta risposta. Quella restituita ha un altro id. */
+  edit(id: string, question: Question): Promise<Decision>;
   undo(d: Pick<Decision, 'id'>, what: 'answer' | 'pass' | 'withdrawal'): Promise<Decision>;
 
   registerDevice(token: string, platform: 'ios' | 'android'): Promise<void>;

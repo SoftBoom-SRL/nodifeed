@@ -1,4 +1,4 @@
-import type { Connection, Decision, Me, Person, Report } from '@/domain/types';
+import type { Connection, Decision, Me, Person, Question, Report } from '@/domain/types';
 
 import { ApiError, type Api, type AccessLink, type HistoryPage, type Invite, type Session } from './types';
 
@@ -103,6 +103,7 @@ export class HttpApi implements Api {
   pass = (id: string, to: string) => this.go<Decision>('POST', `/decisions/${enc(id)}/pass`, { to });
   withdraw = (id: string, reason = '') =>
     this.go<Decision>('PUT', `/decisions/${enc(id)}/withdrawal`, { reason });
+  edit = (id: string, question: Question) => this.go<Decision>('PUT', `/decisions/${enc(id)}/question`, question);
   undo = (d: Pick<Decision, 'id'>, what: 'answer' | 'pass' | 'withdrawal') =>
     this.go<Decision>('DELETE', `/decisions/${enc(d.id)}/${what}`);
 

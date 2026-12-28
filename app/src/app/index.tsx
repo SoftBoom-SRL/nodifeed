@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Icon, icons, T } from '@/components/base';
 import { DecisionCard } from '@/components/decision-card';
+import { DetailSheet } from '@/components/detail';
 import { Entry } from '@/components/entry';
 import { History } from '@/components/history';
 import { NotificationsOff, NotificationsPrimer, usePermission } from '@/components/permission';
@@ -28,12 +29,14 @@ function Home() {
   const [passing, setPassing] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<string | null>(null);
 
+  const [opened, setOpened] = useState<string | null>(null);
   const [safety, setSafety] = useState<Item | null>(null);
 
   const deck = ordered({ todo, firstId });
   const current = deck[0];
   const last = lastUndo({ history });
   const passed = deck.find((d) => d.id === (passing ?? passId));
+  const open = history.find((d) => d.id === opened);
   const chosen = history.find((d) => d.id === choosing);
 
   if (permission.value === 'ask' && !permission.later) {
@@ -50,7 +53,7 @@ function Home() {
       {tab === 'todo' && permission.value === 'denied' && <NotificationsOff onPress={permission.settings} />}
       {tab === 'todo' && last && <UndoBar key={`undo-${last.id}`} d={last} onEdit={(d) => setChoosing(d.id)} />}
       {tab === 'history' ? (
-        <History me={me!.id} onEdit={(d) => setChoosing(d.id)} />
+        <History me={me!.id} onEdit={(d) => setChoosing(d.id)} onOpen={(d) => setOpened(d.id)} />
       ) : current ? (
         <View style={s.deck}>
           <DecisionCard
@@ -90,6 +93,7 @@ function Home() {
           }}
         />
       )}
+      {open && <DetailSheet key={`open-${open.id}`} d={open} me={me!.id} onClose={() => setOpened(null)} />}
       {safety && <SafetySheet who={sender(safety)} d={safety} onClose={() => setSafety(null)} />}
       {chosen && <ChooseSheet key={`choose-${chosen.id}`} d={chosen} onClose={() => setChoosing(null)} />}
     </SafeAreaView>
