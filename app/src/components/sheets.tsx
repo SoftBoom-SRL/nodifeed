@@ -99,6 +99,7 @@ export function Choose({ d, onDone }: { d: Item; onDone: () => void }) {
               style={[s.option, { backgroundColor: on ? t.ink : t.fill }]}
             >
               <T v="bold" color={on ? t.card : t.ink}>{o.label}</T>
+              {o.detail ? <T v="small" color={on ? t.card : t.soft}>{o.detail}</T> : null}
             </Pressable>
           );
         })}
