@@ -16,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'nodifeed',
   // Va aumentata quando cambia il codice nativo: gli aggiornamenti via Expo arrivano solo a chi ha
   // installato la stessa versione
-  version: '0.2.1',
+  version: '1.0.0',
   runtimeVersion: { policy: 'appVersion' },
   updates: { url: `https://u.expo.dev/${config.extra?.eas?.projectId}` },
   scheme: 'dlist',
