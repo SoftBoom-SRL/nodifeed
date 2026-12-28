@@ -11,7 +11,7 @@ const DUPLICATE_WINDOW = 10 * MINUTE
 
 export type Option = { label: string; detail: string; recommended: boolean }
 export type Ref = { id: string; name: string }
-export type Action = 'answer' | 'pass' | 'withdraw' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
+export type Action = 'answer' | 'pass' | 'withdraw' | 'edit' | 'undo_answer' | 'undo_pass' | 'undo_withdrawal'
 export type Decision = {
   id: string
   question: string
@@ -27,6 +27,8 @@ export type Decision = {
   outcome: null | { type: 'answered' | 'withdrawn'; option: number | null; by: Ref; reason: string; at: string }
   can: Action[]
   undo: null | { what: 'answer' | 'pass' | 'withdrawal'; until: string; remaining_ms: number }
+  /** Se la domanda è stata modificata: quando, e l'id che aveva all'invio. */
+  edited: null | { at: string; first_id: string }
   created_at: string
   updated_at: string
 }
@@ -49,6 +51,9 @@ export type Row = {
   outcome_reason: string
   outcome_at: Date | null
   final_at: Date | null
+  edited_at: Date | null
+  first_id: string | null
+  replaced_by: string | null
 }
 type Pass = { id: string; decision_id: string; from_id: string; to_id: string; at: Date; undo_until: Date }
 /** Chi agisce, con tutte le organizzazioni in cui si trova. */
@@ -96,7 +101,7 @@ async function present(q: Queryable, rows: Row[], me: string, now: Date): Promis
     if (!d.outcome_type) {
       if (me === d.assignee_id || me === d.requester_id) can.push('answer')
       if (me === d.assignee_id) can.push('pass')
-      if (me === d.requester_id) can.push('withdraw')
+      if (me === d.requester_id) can.push('withdraw', 'edit')
       if (undoPass) can.push('undo_pass')
     } else if (!final && mine) {
       can.push(...(d.outcome_type === 'answered' ? ['answer', 'undo_answer'] as const : ['undo_withdrawal'] as const))
@@ -130,6 +135,7 @@ async function present(q: Queryable, rows: Row[], me: string, now: Date): Promis
         : null,
       can,
       undo: undo && { what: undo.what, until: undo.until.toISOString(), remaining_ms: undo.until.getTime() - now.getTime() },
+      edited: d.edited_at && { at: d.edited_at.toISOString(), first_id: d.first_id! },
       created_at: d.created_at.toISOString(),
       updated_at: d.updated_at.toISOString(),
     }
@@ -147,6 +153,7 @@ async function lock(t: Tx, id: string, actor: Actor): Promise<Row> {
   // Il controllo viene dopo il lock, per leggere i passaggi già confermati dagli altri
   const seen = await t.query(`select 1 from decisions d where d.id = $2 and ${INVOLVED}`, [actor.id, id])
   if (!seen.rowCount) throw new AppError('not_found')
+  if (d.replaced_by) throw new AppError('closed', 'La domanda è stata modificata. Rileggila prima di continuare.')
   return d
 }
 
@@ -279,6 +286,67 @@ export const withdraw = (ctx: Ctx, actor: Actor, id: string, reason: string) =>
     await close(t, d, actor.id, now, { type: 'withdrawn', option: null, reason })
   })
 
+export type Edit = { question: string; context: string; options?: { label: string; detail: string }[] }
+
+const sameText = (d: Row, e: { question: string; context: string; options: Option[] }) =>
+  d.question === e.question && d.context === e.context && d.options.length === e.options.length
+  && d.options.every((o, i) => o.label === e.options[i]!.label && o.detail === e.options[i]!.detail)
+
+/**
+ * Chi ha chiesto modifica la domanda, finché nessuno ha risposto. La versione nuova prende il posto della vecchia
+ * con un altro id: chi risponde a quella che aveva sullo schermo, o nella notifica, riceve `closed` e la rilegge.
+ */
+export async function edit(ctx: Ctx, actor: Actor, id: string, e: Edit): Promise<Decision> {
+  if (!UUID.test(id)) throw new AppError('not_found')
+  const r = await tx(ctx.db, async t => {
+    // Prima l'organizzazione e poi la decisione: chi esce o blocca nello stesso momento trova già la versione nuova
+    await t.query('select 1 from organizations where id = (select org_id from decisions where id = $1) for update', [id])
+    // Se la risposta alla prima chiamata si è persa, l'app riprova con l'id vecchio
+    const { rows: [replaced] } = await t.query<Row>(
+      `select n.* from decisions o join decisions n on n.id = o.replaced_by
+       where o.id = $1 and o.requester_id = $2 and o.org_id = any($3)`, [id, actor.id, actor.org_ids])
+    const d = replaced ?? await lock(t, id, actor)
+    const now = ctx.now()
+    if (d.requester_id !== actor.id) throw new AppError('not_allowed', 'Può modificarla solo chi l’ha mandata.')
+    if (d.kind === 'yes_no' && e.options) throw new AppError('invalid', 'A questa domanda si risponde solo Sì o No.')
+    // Il consiglio vale per il testo che il modello ha scritto: un'opzione cambiata non è più consigliata
+    const options = d.kind === 'yes_no' || !e.options ? d.options : e.options.map(o => ({
+      ...o, recommended: d.options.some(x => x.recommended && x.label === o.label && x.detail === o.detail),
+    }))
+    if (sameText(d, { ...e, options })) return presentOne(t, d, actor.id, now)
+    if (replaced) throw new AppError('closed', 'La domanda è stata modificata. Rileggila prima di continuare.')
+    if (d.outcome_type) throw d.outcome_by === actor.id ? new AppError('closed', 'Hai già chiuso tu questa richiesta.') : busy()
+
+    const { rows } = await t.query<Row>(
+      `insert into decisions (org_id, requester_id, assignee_id, assigned_at, source, question, context, kind, options,
+         created_at, updated_at, edited_at, first_id)
+       select org_id, requester_id, assignee_id, assigned_at, source, $2, $3, kind, $4, created_at, $5, $5, coalesce(first_id, id)
+       from decisions where id = $1 returning *`, [id, e.question, e.context, JSON.stringify(options), now])
+    const next = rows[0]!
+    await t.query(
+      `insert into passes (decision_id, from_id, to_id, at, undo_until)
+       select $2, from_id, to_id, at, undo_until from passes where decision_id = $1 and undone_at is null order by id`, [id, next.id])
+    // Le versioni precedenti puntano sempre all'ultima
+    await t.query('update decisions set replaced_by = $2 where replaced_by = $1', [id, next.id])
+    await t.query(
+      `update decisions set outcome_type = 'withdrawn', outcome_by = $2, outcome_at = $3, final_at = $3, updated_at = $3,
+         replaced_by = $4 where id = $1`, [id, actor.id, now, next.id])
+    await unqueue(t, id, ['request', 'passed', 'returned', 'edited'])
+    await log(t, id, actor.id, 'edited', now, { to: next.id })
+    if (next.assignee_id !== actor.id) await enqueue(t, next.assignee_id, 'edited', next.id, now)
+    return presentOne(t, next, actor.id, now)
+  })
+  ctx.wake()
+  return r
+}
+
+/** L'id attuale di una richiesta che dopo l'invio può essere stata modificata. */
+export async function currentId(ctx: Ctx, id: string): Promise<string> {
+  if (!UUID.test(id)) return id
+  const { rows } = await ctx.db.query<{ id: string }>('select coalesce(replaced_by, id) id from decisions where id = $1', [id])
+  return rows[0]?.id ?? id
+}
+
 export const undoWithdrawal = (ctx: Ctx, actor: Actor, id: string) =>
   act(ctx, actor, id, async (t, d, now) => {
     assertUndoable(d, 'withdrawn', actor.id, now)
@@ -298,7 +366,7 @@ export const pass = (ctx: Ctx, actor: Actor, id: string, to: string) => {
     await t.query('insert into passes (decision_id, from_id, to_id, at, undo_until) values ($1, $2, $3, $4, $5)',
       [id, actor.id, to, now, after(now, UNDO_WINDOW)])
     await t.query('update decisions set assignee_id = $2, assigned_at = $3, updated_at = $3 where id = $1', [id, to, now])
-    await unqueue(t, id, ['request', 'passed', 'returned'])
+    await unqueue(t, id, ['request', 'passed', 'returned', 'edited'])
     await log(t, id, actor.id, 'passed', now, { to })
     await enqueue(t, to, 'passed', id, now)
     // Prima l'organizzazione e poi la decisione, nello stesso ordine di `removeMember`: niente deadlock
@@ -316,7 +384,7 @@ export const undoPass = (ctx: Ctx, actor: Actor, id: string) =>
     if (!last) throw new AppError('closed', 'Non puoi più annullare questo passaggio.')
     await t.query('update passes set undone_at = $2 where id = $1', [last.id, now])
     await t.query('update decisions set assignee_id = $2, assigned_at = $3, updated_at = $3 where id = $1', [id, actor.id, now])
-    await unqueue(t, id, ['passed'])
+    await unqueue(t, id, ['passed', 'edited'])
     await log(t, id, actor.id, 'pass_undone', now, { to: last.to_id })
   })
 
@@ -324,7 +392,7 @@ async function returnToRequester(t: Tx, d: Row, from: string, now: Date) {
   await t.query('insert into passes (decision_id, from_id, to_id, at, undo_until) values ($1, $2, $3, $4, $4)',
     [d.id, from, d.requester_id, now])
   await t.query('update decisions set assignee_id = requester_id, assigned_at = $2, updated_at = $2 where id = $1', [d.id, now])
-  await unqueue(t, d.id, ['request', 'passed'])
+  await unqueue(t, d.id, ['request', 'passed', 'edited'])
   await log(t, d.id, from, 'returned', now, { to: d.requester_id })
   await enqueue(t, d.requester_id, 'returned', d.id, now)
 }
@@ -351,7 +419,7 @@ export async function releaseDecisions(t: Tx, userId: string, orgId: string, now
       await t.query('update decisions set final_at = $2 where id = $1', [d.id, now])
       await t.query('update notifications set send_after = $2 where decision_id = $1 and done_at is null', [d.id, now])
     } else if (d.requester_id === userId) {
-      await unqueue(t, d.id, ['request', 'passed', 'returned'])
+      await unqueue(t, d.id, ['request', 'passed', 'returned', 'edited'])
       await close(t, d, userId, now, { type: 'withdrawn', option: null, reason: '' })
       await t.query('update decisions set final_at = $2 where id = $1', [d.id, now])
       await t.query('update notifications set send_after = $2 where decision_id = $1 and done_at is null', [d.id, now])
@@ -386,7 +454,7 @@ export async function listHistory(ctx: Ctx, actor: Actor, limit: number, cursor?
     id = c
   }
   const { rows } = await ctx.db.query<Row>(
-    `select d.* from decisions d where d.org_id = any($2) and ${INVOLVED}
+    `select d.* from decisions d where d.org_id = any($2) and d.replaced_by is null and ${INVOLVED}
        and not (d.assignee_id = $1 and d.outcome_type is null)
        and ($3::timestamptz is null or (d.updated_at, d.id) < ($3, $4::uuid))
      order by d.updated_at desc, d.id desc limit $5`, [actor.id, actor.org_ids, at, id, limit + 1])
@@ -402,7 +470,7 @@ export async function listHistory(ctx: Ctx, actor: Actor, limit: number, cursor?
 /** Richieste mandate da una persona, per l'MCP. */
 export async function listSent(ctx: Ctx, actor: Actor, which: 'open' | 'closed' | 'all', limit: number) {
   const { rows } = await ctx.db.query<Row>(
-    `select * from decisions where requester_id = $1 and org_id = any($2)
+    `select * from decisions where requester_id = $1 and org_id = any($2) and replaced_by is null
        and ($3 = 'all' or (coalesce(final_at, 'infinity') <= $4) = ($3 = 'closed'))
      order by updated_at desc, id desc limit $5`, [actor.id, actor.org_ids, which, ctx.now(), limit])
   return present(ctx.db, rows, actor.id, ctx.now())

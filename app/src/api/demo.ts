@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { Action, Decision, Me, Option, Person, Ref } from '@/domain/types';
+import type { Action, Decision, Me, Option, Person, Question, Ref } from '@/domain/types';
 
 import { ApiError, type Api, type MePatch, type Session } from './types';
 
@@ -9,7 +9,7 @@ import { ApiError, type Api, type MePatch, type Session } from './types';
  * sul telefono. Chi prova è Fausto.
  */
 
-const KEY = 'demo.v3';
+const KEY = 'demo.v4';
 const MINUTE = 60_000;
 export const demoSession: Session = { server: 'demo', token: 'demo', account: 'fausto' };
 
@@ -37,6 +37,7 @@ function seed(now: number): State {
     organization: azienda,
     path: [],
     outcome: null,
+    edited: null,
     minute: null,
     created_at: ago(min),
     updated_at: x.outcome?.at ?? x.path?.at(-1)?.at ?? ago(min),
@@ -88,7 +89,7 @@ function view(d: Stored, me: string, now: number): Decision {
   if (!d.outcome) {
     if (d.assignee.id === me) can.push('answer', 'pass');
     else if (d.requester.id === me) can.push('answer');
-    if (d.requester.id === me) can.push('withdraw');
+    if (d.requester.id === me) can.push('withdraw', 'edit');
   } else if (mineToUndo?.what === 'answer') can.push('answer');
   if (mineToUndo) can.push(`undo_${mineToUndo.what}`);
   return {
@@ -208,6 +209,19 @@ export class DemoApi implements Api {
     this.change(id, 'withdraw', (_, now) => ({
       outcome: { type: 'withdrawn', option: null, by: fausto, reason, at: new Date(now).toISOString() },
       minute: { what: 'withdrawal', by: fausto.id, until: now + MINUTE },
+    }));
+
+  edit = (id: string, q: Question) =>
+    this.change(id, 'edit', (d, now) => ({
+      id: `${id}+`,
+      question: q.question,
+      context: q.context,
+      options:
+        q.options?.map((o) => ({
+          ...o,
+          recommended: d.options.some((x) => x.recommended && x.label === o.label && x.detail === o.detail),
+        })) ?? d.options,
+      edited: { at: new Date(now).toISOString(), first_id: d.edited?.first_id ?? id },
     }));
 
   undo = ({ id }: { id: string }, what: 'answer' | 'pass' | 'withdrawal') =>

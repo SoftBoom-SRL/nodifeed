@@ -187,10 +187,11 @@ test('Claude manda la richiesta nell’organizzazione giusta e nel dubbio chiede
 test('la migrazione porta le persone nelle organizzazioni in cui già erano', async () => {
   const { matteo, fausto, softboom } = await two()
   const { db } = e.ctx
-  await db.query('drop table memberships; alter table users drop column let_in; delete from schema_migrations where version = 4')
+  await db.query('drop table memberships; alter table users drop column let_in; delete from schema_migrations where version >= 4')
+  await db.query('alter table decisions drop column edited_at, drop column first_id, drop column replaced_by')
   await db.query(`update users set org_id = $1, joined_at = created_at where id = any($2)`, [softboom, [matteo.id, fausto.id]])
   await migrate(db)
-  expect(MIGRATIONS).toHaveLength(4)
+  expect(MIGRATIONS).toHaveLength(5)
   expect((await me(fausto)).organizations.map(o => o.name)).toEqual(['Softboom'])
   expect(await names(matteo)).toEqual(['Fausto', 'Matteo'])
 })

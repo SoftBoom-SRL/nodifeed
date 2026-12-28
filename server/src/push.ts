@@ -93,6 +93,7 @@ type Due = {
   outcome_option: number | null
   outcome_reason: string | null
   requester_id: string | null
+  first_id: string | null
   requester: string | null
   decider: string | null
   passer: string | null
@@ -113,9 +114,10 @@ export function compose(n: Due, showContent: boolean): Pick<PushMessage, 'title'
   }
   const question = n.question ?? ''
   const requester = n.requester ?? GONE
-  if (n.type === 'request' || n.type === 'passed' || n.type === 'returned') {
+  if (n.type === 'request' || n.type === 'edited' || n.type === 'passed' || n.type === 'returned') {
     if (n.outcome_type || n.assignee_id !== n.user_id) return null
     const title = n.type === 'request' ? (n.requester_id === n.user_id ? 'Hai una decisione da prendere' : `${requester} ti chiede di decidere`)
+      : n.type === 'edited' ? `${requester} ha modificato la domanda`
       : n.type === 'returned' ? 'La richiesta è tornata a te'
       : `${n.passer ?? GONE} ti passa una richiesta${n.requester_id === n.user_id ? ' che avevi mandato tu' : n.passer === requester ? '' : ` di ${requester}`}`
     // Senza la domanda non ci sono nemmeno i pulsanti: nessuno risponde a qualcosa che non ha letto
@@ -179,7 +181,7 @@ export async function sendDue(ctx: Ctx, push: Push): Promise<number> {
 
   const { rows } = await ctx.db.query<Due>(
     `select n.id, n.user_id, n.type, n.attempts, n.decision_id, d.question, d.kind, d.options, d.assignee_id,
-       d.outcome_type, d.outcome_option, d.outcome_reason, d.requester_id, r.name requester, o.name decider,
+       d.outcome_type, d.outcome_option, d.outcome_reason, d.requester_id, d.first_id, r.name requester, o.name decider,
        (select u.name from passes p join users u on u.id = p.from_id
         where p.decision_id = d.id and p.undone_at is null order by p.id desc limit 1) passer,
        (select g.name from organizations g where g.id = d.org_id
@@ -199,7 +201,8 @@ export async function sendDue(ctx: Ctx, push: Push): Promise<number> {
     const text = compose(n, ctx.config.PUSH_SHOW_CONTENT === 'yes')
     const to = devices.rows.filter(d => d.user_id === n.user_id)
     if (!text || !to.length) { done.push(n.id); continue }
-    const key = `${n.type}:${n.decision_id ?? 'all'}`
+    // La domanda modificata prende il posto della notifica con cui era arrivata, che non serve più
+    const key = n.type === 'edited' ? `${n.passer ? 'passed' : 'request'}:${n.first_id}` : `${n.type}:${n.decision_id ?? 'all'}`
     for (const d of to) {
       queue.push({
         n,

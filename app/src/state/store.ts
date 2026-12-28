@@ -212,12 +212,13 @@ export class Store {
     }
   }
 
-  /** Esegue un'azione e mette la decisione aggiornata al suo posto. false se non è riuscita. */
-  async act(change: (api: Api) => Promise<Decision>): Promise<boolean> {
+  /** Esegue un'azione e mette la decisione aggiornata al suo posto. false se non è riuscita.
+   *  `replaces` è l'id della versione di prima, quando si modifica la domanda. */
+  async act(change: (api: Api) => Promise<Decision>, replaces?: string): Promise<boolean> {
     try {
       const next = await change(this.client);
       this.version++;
-      this.place(next);
+      this.place(next, replaces);
       return true;
     } catch (e) {
       await this.failed(e);
@@ -231,9 +232,9 @@ export class Store {
     await this.refresh();
   }
 
-  private place(d: Decision) {
+  private place(d: Decision, replaces = d.id) {
     const { me, todo, history, firstId, passId } = this.state;
-    const rest = (list: Item[]) => list.filter((x) => x.id !== d.id);
+    const rest = (list: Item[]) => list.filter((x) => x.id !== d.id && x.id !== replaces);
     const mine = d.state === 'waiting' && d.assignee.id === me?.id;
     this.set({
       todo: mine ? [item(d), ...rest(todo)] : rest(todo),

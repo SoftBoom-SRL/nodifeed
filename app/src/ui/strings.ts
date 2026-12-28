@@ -41,6 +41,13 @@ export function pathLine(d: Decision, me: string): string {
     .join(' → ');
 }
 
+/** "Mandata a Fausto con Claude · Ieri alle 15:04" */
+export function sentLine(d: Decision, me: string, now: number): string {
+  const first = d.path[0]?.from ?? d.assignee;
+  const who = d.requester.id === me ? `Mandata a ${first.id === me ? 'te' : first.name}` : `Chiesta da ${d.requester.name}`;
+  return `${who} con ${d.source} · ${dayTime(d.created_at, now)}`;
+}
+
 /** Cosa si può ancora annullare, detto in poche parole. */
 export function undoLine(d: Decision): string {
   if (d.undo?.what === 'pass') return `Passata a ${d.assignee.name}`;
@@ -66,4 +73,10 @@ export function dayLabel(iso: string, now: number): string {
   if (days < 7) return DAYS[d.getDay()];
   const year = d.getFullYear() === today.getFullYear() ? '' : ` ${d.getFullYear()}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
+}
+
+/** "Ieri alle 15:04" */
+export function dayTime(iso: string, now: number): string {
+  const d = new Date(iso);
+  return `${dayLabel(iso, now)} alle ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 }

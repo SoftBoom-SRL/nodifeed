@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { createDecision } from '../src/decisions.js'
+import { createDecision, currentId } from '../src/decisions.js'
 import { checkReceipts, queueReminders } from '../src/push.js'
 import { setup, type Env } from './helpers.js'
 
@@ -78,7 +78,7 @@ test('si può ripassare la richiesta a chi l’ha mandata, che la vede da decide
   await e.flush()
   await t.fausto.ok('POST', `/decisions/${id}/pass`, { to: t.matteo.id })
   expect(await e.flush()).toMatchObject([{ to: 'ExponentPushToken[Matteo]', title: 'Fausto ti passa una richiesta che avevi mandato tu' }])
-  expect(await t.matteo.todo()).toMatchObject([{ can: ['answer', 'pass', 'withdraw'] }])
+  expect(await t.matteo.todo()).toMatchObject([{ can: ['answer', 'pass', 'withdraw', 'edit'] }])
   expect((await t.matteo.raw('POST', `/decisions/${id}/pass`, { to: t.matteo.id })).status).toBe(400)
 })
 
@@ -219,4 +219,82 @@ test('il contenuto delle notifiche si può nascondere', async () => {
   await t.fausto.ok('PUT', `/decisions/${id}/answer`, { option: 0, reason: 'segreto' })
   e.pass(60_000)
   expect(JSON.stringify(await e.flush())).not.toMatch(/segreto|sconto|Sì/)
+})
+
+const edited = (extra: object = {}) => ({ question: 'Quale modello usiamo nel 2027?', context: 'Per tutti.', options: ['Claude', 'Gemini', 'GPT'].map(label => ({ label, detail: '' })), ...extra })
+
+test('chi ha chiesto modifica la domanda, e una risposta alla versione vecchia non vale', async () => {
+  const id = await ask(t.matteo, t.fausto, MODELS)
+  await e.flush()
+  e.pass(5_000)
+  const d = await t.matteo.ok('PUT', `/decisions/${id}/question`, edited())
+  expect(d).toMatchObject({
+    question: 'Quale modello usiamo nel 2027?', context: 'Per tutti.', state: 'waiting', edited: { first_id: id }, can: ['answer', 'withdraw', 'edit'],
+    options: [{ label: 'Claude', recommended: true }, { label: 'Gemini', recommended: false }, { label: 'GPT', recommended: false }],
+  })
+  expect(d.id).not.toBe(id)
+  // La notifica nuova sostituisce quella con cui la domanda era arrivata
+  expect(await e.flush()).toMatchObject([{ to: 'ExponentPushToken[Fausto]', title: 'Matteo ha modificato la domanda', body: 'Quale modello usiamo nel 2027?', collapseId: `request:${id}`, data: { type: 'edited', decision_id: d.id }, badge: 1 }])
+
+  const late = await t.fausto.raw('PUT', `/decisions/${id}/answer`, { option: 1 })
+  expect(late).toMatchObject({ status: 409, body: { error: { code: 'closed', message: 'La domanda è stata modificata. Rileggila prima di continuare.' } } })
+  expect((await t.matteo.raw('PUT', `/decisions/${id}/withdrawal`, {})).status).toBe(409)
+  expect(await t.fausto.todo()).toMatchObject([{ id: d.id, edited: { first_id: id } }])
+  expect((await t.matteo.history()).map(x => x.id)).toEqual([d.id])
+  expect(await t.fausto.history()).toEqual([])
+
+  await t.fausto.ok('PUT', `/decisions/${d.id}/answer`, { option: 1 })
+  e.pass(60_000)
+  expect(await e.flush()).toMatchObject([{ title: 'Fausto ha scelto: Gemini' }])
+})
+
+test('ripetere la stessa modifica non crea doppioni, e da più modifiche resta una sola richiesta', async () => {
+  const id = await ask(t.matteo, t.fausto, MODELS)
+  const first = await t.matteo.ok('PUT', `/decisions/${id}/question`, edited())
+  expect((await t.matteo.ok('PUT', `/decisions/${id}/question`, edited())).id).toBe(first.id)
+  expect((await t.matteo.ok('PUT', `/decisions/${first.id}/question`, edited())).id).toBe(first.id)
+  expect((await t.matteo.raw('PUT', `/decisions/${id}/question`, edited({ context: 'Altro' }))).status).toBe(409)
+  const last = await t.matteo.ok('PUT', `/decisions/${first.id}/question`, edited({ context: '' }))
+  expect(last.edited!.first_id).toBe(id)
+  expect(await currentId(e.ctx, id)).toBe(last.id)
+  // La prima notifica non era ancora partita: arriva solo l'ultima versione
+  expect(await e.flush()).toMatchObject([{ data: { type: 'edited', decision_id: last.id } }])
+  expect(await t.fausto.todo()).toHaveLength(1)
+  expect(await t.matteo.history()).toHaveLength(1)
+})
+
+test('modifica solo chi ha chiesto, finché nessuno ha risposto, e i passaggi restano', async () => {
+  const id = await ask(t.matteo, t.fausto)
+  expect((await t.fausto.raw('PUT', `/decisions/${id}/question`, { question: 'Altro?', context: '' })).status).toBe(403)
+  expect((await t.sara.raw('PUT', `/decisions/${id}/question`, { question: 'Altro?', context: '' })).status).toBe(404)
+  expect((await t.matteo.raw('PUT', `/decisions/${id}/question`, edited())).status).toBe(400)
+  await t.fausto.ok('POST', `/decisions/${id}/pass`, { to: t.sara.id })
+  await e.flush()
+  const d = await t.matteo.ok('PUT', `/decisions/${id}/question`, { question: 'Diamo il 15%?', context: '' })
+  expect(d).toMatchObject({ assignee: { name: 'Sara' }, path: [{ from: { name: 'Fausto' } }], options: [{ label: 'Sì' }, { label: 'No' }] })
+  expect(await e.flush()).toMatchObject([{ to: 'ExponentPushToken[Sara]', categoryId: 'yes_no', collapseId: `passed:${id}` }])
+  // Il minuto per annullare il passaggio vale anche sulla versione nuova
+  expect(await t.fausto.history()).toMatchObject([{ id: d.id, can: ['undo_pass'] }])
+  await t.sara.ok('PUT', `/decisions/${d.id}/answer`, { option: 0 })
+  expect((await t.matteo.raw('PUT', `/decisions/${d.id}/question`, { question: 'Diamo il 20%?', context: '' })).status).toBe(409)
+  e.pass(60_000)
+  expect((await t.matteo.raw('PUT', `/decisions/${d.id}/question`, { question: 'Diamo il 20%?', context: '' })).status).toBe(409)
+})
+
+test('risposta e modifica nello stesso momento: ne passa una sola', async () => {
+  const id = await ask(t.matteo, t.fausto)
+  const all = await Promise.all([
+    t.fausto.raw('PUT', `/decisions/${id}/answer`, { option: 0 }),
+    t.matteo.raw('PUT', `/decisions/${id}/question`, { question: 'Diamo il 15%?', context: '' }),
+  ])
+  expect(all.map(r => r.status).sort()).toEqual([200, 409])
+})
+
+test('una modifica con opzioni non valide si rifiuta con un messaggio chiaro', async () => {
+  const id = await ask(t.matteo, t.fausto, MODELS)
+  const send = async (labels: string[]) =>
+    (await t.matteo.raw('PUT', `/decisions/${id}/question`, edited({ options: labels.map(label => ({ label })) }))).body.error?.message
+  expect(await send(['Una'])).toBe('Servono almeno due opzioni.')
+  expect(await send(['Una', 'una'])).toBe('Due opzioni hanno lo stesso testo.')
+  expect(await send(['Una', ' '])).toBe('Scrivi il testo di ogni opzione.')
 })

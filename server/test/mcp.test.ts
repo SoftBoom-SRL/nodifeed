@@ -55,6 +55,16 @@ test('gli strumenti sono quelli del contratto e nessuno risponde al posto delle 
   expect(await other('list_people')).toMatchObject({ error: true, text: 'Prima entra in un’organizzazione.' })
 })
 
+test('una richiesta modificata dall’app si riconosce e si ritira anche con l’id ricevuto all’invio', async () => {
+  const { matteo } = await e.team()
+  const call = await mcp(e, matteo)
+  const { id } = (await call('send_decision', { to: 'Fausto', question: 'Va bene?' })).data.decision
+  const { id: now } = await matteo.ok('PUT', `/decisions/${id}/question`, { question: 'Va bene lunedì?', context: '' })
+  const { decisions } = (await call('list_sent_decisions')).data
+  expect(decisions).toMatchObject([{ id: now, first_id: id, question: 'Va bene lunedì?' }])
+  expect((await call('withdraw_decision', { id })).data).toMatchObject({ id: now, status: 'ritirata' })
+})
+
 test('troppe richieste in un’ora si fermano, e dopo un’ora ripartono', async () => {
   const { matteo } = await e.team()
   const call = await mcp(e, matteo)

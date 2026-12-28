@@ -22,7 +22,7 @@ const me = {
 const waiting = (id: string, created = '1'): Decision => ({
   id, question: id, context: '', kind: 'yes_no', source: 'Claude', organization: { id: 'o', name: 'Prova' },
   options: [{ label: 'Sì', detail: '', recommended: false }, { label: 'No', detail: '', recommended: false }],
-  requester: matteo, assignee: fausto, path: [], state: 'waiting', outcome: null,
+  requester: matteo, assignee: fausto, path: [], state: 'waiting', outcome: null, edited: null,
   can: ['answer', 'pass'], undo: null, created_at: created, updated_at: created,
 });
 const answered = (d: Decision, remaining_ms = 60_000): Decision => ({
@@ -89,4 +89,11 @@ test('con l’accesso scaduto si torna all’ingresso senza dati sul telefono', 
   await store.refresh();
   expect(store.get()).toMatchObject({ status: 'out', me: null, todo: [], history: [] });
   expect(mockSaved.session).toBeNull();
+});
+
+test('la domanda modificata prende il posto di quella vecchia', async () => {
+  const sent = (id: string): Decision => ({ ...waiting(id), requester: fausto, assignee: matteo, can: ['answer', 'withdraw', 'edit'] });
+  store.set({ history: [{ ...sent('x'), undoAt: 0 }, { ...sent('y'), undoAt: 0 }] });
+  expect(await store.act(async () => sent('y2'), 'y')).toBe(true);
+  expect(store.get().history.map((d) => d.id)).toEqual(['y2', 'x']);
 });
